@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="es">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Berry POP · Prisma 3D</title>
+  <style>
+    * {
+      margin: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background: #fb9dca;
+      overflow: hidden;
+      color: #571334;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+      cursor: grab;
+      outline-offset: -4px;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    nav,
+    .fruit {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      border-radius: 32px;
+      background: #ffeff6e8;
+      box-shadow:
+        0 4px 24px #71032e19,
+        inset 0 0 0 1px #ffffff85;
+      backdrop-filter: blur(14px);
+      user-select: none;
+    }
+    button {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      border: none;
+      background: transparent;
+      border-radius: 24px;
+      cursor: pointer;
+      color: inherit;
+      touch-action: manipulation;
+    }
+    button:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    button:focus-visible {
+      outline: 2px solid #861046;
+    }
+    @media (hover: hover) {
+      button:enabled:hover {
+        background: #ffcee4;
+      }
+    }
+    button[aria-pressed="true"],
+    button[aria-pressed="true"]:hover {
+      background: #72153e;
+      color: white;
+    }
+    output {
+      width: 56px;
+      text-align: center;
+      font: 600 15px system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    i {
+      height: 21px;
+      width: 1px;
+      background: #761d452f;
+      margin: 0 5px;
+    }
+    [hidden] {
+      display: none;
+    }
+    @media (max-height: 460px) and (min-width: 560px) {
+      nav {
+        left: auto;
+        right: 12px;
+        bottom: 50%;
+        transform: translateY(50%);
+        flex-direction: column;
+      }
+      i {
+        width: 23px;
+        height: 1px;
+        margin: 5px 0;
+      }
+      output {
+        width: 48px;
+      }
+    }
+    .fruit {
+      top: max(18px, env(safe-area-inset-top));
+      bottom: auto;
+    }
+    .fruit button {
+      width: auto;
+      padding: 0 14px;
+      font: 600 14px system-ui;
+    }
+
+    @media (max-height: 520px) {
+      .fruit {
+        top: 8px;
+        left: 8px;
+        transform: none;
+      }
+      .fruit button {
+        padding: 0 11px;
+        height: 38px;
+      }
+    }
+    @media (max-width: 340px) {
+      .fruit button {
+        padding: 0 11px;
+      }
+    }
+    .studio {
+      position: fixed;
+      top: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ffeff6ee;
+      width: auto;
+      padding: 0 14px;
+      border-radius: 24px;
+      font: 600 13px system-ui;
+      height: 38px;
+    }
+    @media (max-height: 680px) {
+      .studio {
+        top: 8px;
+        left: auto;
+        right: 10px;
+        transform: none;
+      }
+      .fruit {
+        top: 8px;
+        left: 8px;
+        transform: none;
+      }
+      .fruit button {
+        padding: 0 8px;
+      }
+    }
+    @media (max-width: 440px) {
+      .studio {
+        top: 79px;
+        right: auto;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+    }
+    #notice {
+      position: fixed;
+      inset: 40% 8%;
+      text-align: center;
+      font: 600 17px system-ui;
+    }
+  </style>
+  <canvas
+    aria-label="Frambuesa de cristal. Arrastra para girar, usa la rueda o dos dedos para ajustar el zoom. Doble clic para volver."
+    tabindex="0"
+  ></canvas>
+  <div class="fruit" role="group" aria-label="Fruta" hidden>
+    <button id="raspberry" aria-pressed="true">Frambuesa</button>
+    <button id="strawberry" aria-pressed="false">Fresa</button>
+    <button id="macro" hidden>Macro</button>
+  </div>
+  <nav aria-label="Controles de la vista" hidden>
+    <button id="less" title="Alejar (−)" aria-label="Alejar">
+      <svg viewBox="0 0 24 24"><path d="M4 12h16" /></svg>
+    </button>
+    <output aria-label="Zoom">100%</output>
+    <button id="more" title="Acercar (+)" aria-label="Acercar">
+      <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>
+    </button>
+    <i></i>
+    <button
+      id="move"
+      title="Mover encuadre"
+      aria-label="Mover encuadre"
+      aria-pressed="false"
+    >
+      <svg viewBox="0 0 24 24">
+        <path
+          d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"
+        />
+      </svg>
+    </button>
+    <button
+      id="home"
+      title="Restablecer vista (0)"
+      aria-label="Restablecer vista"
+    >
+      <svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.4 7M4 4v6h6" /></svg>
+    </button>
+  </nav>
+  <button class="studio" id="light" aria-pressed="true" hidden>Luz HDR</button>
+  <p id="notice" role="status">Cargando modelos 3D…</p>
+  <script type="importmap">
+    { "imports": { "three": "./three.module.min.js" } }
+  </script>
+  <script type="module" src="./app.js"></script>
+</html>

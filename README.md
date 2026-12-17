@@ -32,7 +32,7 @@ gel calibrado para producto, no un simulador óptico de propósito general.
 ## Ejemplo Berry POP
 
 [La escena](examples/berry-pop/main.cpp) define acabados, luces y encuadre.
-Sólo el exportador de geometría usa Three.js 0.180.0 (MIT). Python escribe
+En el flujo offline sólo el exportador de geometría usa Three.js 0.180.0 (MIT). Python escribe
 el PNG sin modificar las muestras RGB. No se requieren navegador, GPU ni servicios.
 
 Con Node.js 22+, pnpm 11 y Python 3.9+, desde la raíz:
@@ -56,6 +56,30 @@ python3 examples/berry-pop/render.py --out out/full --width 1536 --spp 40 --thre
 
 Agregá `--macro` para un plano más cerrado. El ancho debe ser múltiplo de 16.
 Las mallas binarias de `build/` son temporales y locales a la máquina.
+
+## Vista 3D interactiva
+
+Para un enlace de revisión de Berry POP, usar por defecto el **visor interactivo**
+en vez de una galería de PNG. Después de instalar las dependencias del ejemplo,
+ejecutar `make preview` y servir por HTTP únicamente `build/preview/`. No requiere
+CDN ni imágenes externas. Usa WebGL 2 y las mismas mallas del exportador; el
+sombreado Three.js es una aproximación en tiempo real, no el render C++.
+
+- Arrastrar gira; rueda o pinza acerca al punto de interés (50–500 %).
+  Con dos dedos, Mayús o el botón de movimiento se desplaza el encuadre.
+  Doble clic restablece. Con el lienzo enfocado: flechas, +, − y 0.
+- El botón de luz alterna entre el estudio HDR y la iluminación original sin
+  cambiar de pose. Inicio alternativo: `?light=original#raspberry` o `#macro`.
+  El entorno es una textura HDR sintética de 256 × 128, calculada una vez;
+  sus reflejos siguen la normal de la superficie. No es una foto HDRI.
+- Para otros modelos reutilizar [attachCamera](viewer/camera.mjs):
+  `attachCamera(canvas, draw, {width, height, panLimit})`. La función
+  `draw(w, h, scale, x, y, yaw, pitch)` recibe el tamaño en píxeles CSS,
+  la escala, el desplazamiento en unidades de escena y los ángulos en radianes.
+  Usar un canvas enfocable con `touch-action: none`. El controlador suaviza
+  con tiempos de 36 ms durante el arrastre y 78 ms al soltar o usar la rueda,
+  detiene los cuadros en reposo y respeta movimiento reducido. Usar
+  `update()` al cambiar de luz y `dispose()` al desmontar el visor.
 
 ## Desarrollo
 

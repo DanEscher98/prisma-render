@@ -21,3 +21,7 @@ demo: all meshes
 .PHONY: check-demo
 check-demo: demo
 	python3 tests/check_demo.py
+
+.PHONY: preview
+preview:
+	node $(EX)/build-preview.mjs
