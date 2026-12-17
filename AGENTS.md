@@ -10,13 +10,14 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Commands
 
+- For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
 - On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.
 - Size tests to the change (`~/.openclaw/workspace/docs/fast-tests-playbook.md` §0): add a test only for a real risk, open only the screens the change touches, and keep browser suites in CI selected by impact with a nightly full sweep.
 
 ## Branches and deploy
 
-- Work on a short branch from `dev` and open a PR to `dev`. This is an offline library, not a deployed service.
+- Work on a short branch from `dev` and open a PR to `dev`. The offline library and optional static viewer have no production service.
 - `main` is the protected release branch. It changes only through an approved release PR; never push to it directly.
 - Who approves what: `~/.openclaw/workspace/docs/branch-and-deploy-model.md`.
 

@@ -10,4 +10,5 @@ Run from the repository root. On the MDX fleet, run commands through test-remote
 1. Run `make check` for the C++ core. Expect a PASS covering traversal, normals, PPM and thread determinism.
 2. For scene changes, run `pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts`, then `make check-demo`.
 3. Verify both 640×640 PNGs in `out`: F000 raspberry (401256 triangles), F001 strawberry (324644 triangles). Check framing, leaf orientation, highlights and absence of missing geometry against the references in the example.
-4. Report the commands and any skipped checks. These are offline files, not a deployment.
+4. For viewer changes, run `make preview`, then `node tests/preview.cjs` with Playwright 1.56.1 on NODE_PATH and Chromium installed in the test lane. Compare the front/side pairs in `build/`; check the controls and frame on mobile and desktop. Only `build/preview/` is public.
+5. Report the commands and any skipped checks. These are offline files, not a deployment.
