@@ -1,0 +1,39 @@
+# AGENTS.md — prisma-render
+
+Facts and rules for coding agents (Codex, Claude Code, the OpenClaw fleet) working in this repository.
+Keep it short and true. When a task changes a command, folder or rule below, update this file in the same PR.
+
+## Project
+
+- Prisma Engine: standalone offline C++20 renderer for product imagery.
+- Repository: `Mdx2025/prisma-render`.
+
+## Commands
+
+- Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
+- On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.
+- Size tests to the change (`~/.openclaw/workspace/docs/fast-tests-playbook.md` §0): add a test only for a real risk, open only the screens the change touches, and keep browser suites in CI selected by impact with a nightly full sweep.
+
+## Branches and deploy
+
+- Work on a short branch from `dev` and open a PR to `dev`. This is an offline library, not a deployed service.
+- `main` is the protected release branch. It changes only through an approved release PR; never push to it directly.
+- Who approves what: `~/.openclaw/workspace/docs/branch-and-deploy-model.md`.
+
+## Structure
+
+- `examples/berry-pop/`: geometry exporter, scene and PNG writer.
+- `include/prisma/`: header-only library; keep scene assets and JS out of this directory.
+- `tests/`: tests.
+
+## Conventions
+
+- Follow the patterns in neighboring code before adding new ones; a new dependency needs a stated reason.
+- Never commit secrets. Configuration comes from environment variables.
+- This file never relaxes the fleet's safety rules (production, customer data, secrets, ads); those still apply.
+
+## Done means
+
+- The relevant commands above pass, user-visible changes were checked in rendered output, and this file still matches the repo.
+- How to start the app and check its main flows: `.claude/skills/verify/SKILL.md`.
+- Commits carry a `Verification:` trailer saying how the change was checked (`~/.openclaw/skills/agent-core/references/VERIFICATION.md` §5).

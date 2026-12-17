@@ -1,0 +1,23 @@
+CXXFLAGS ?= -std=c++20 -O3 -ffp-contract=off -Wall -Wextra -Wpedantic
+HEADERS := $(wildcard include/prisma/*.hpp)
+EX := examples/berry-pop
+
+.PHONY: all meshes check demo
+all: build/berry-pop
+
+build:
+	mkdir -p build
+build/berry-pop: $(EX)/main.cpp $(EX)/geometry.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+meshes: | build
+	node $(EX)/export.js
+build/test: tests/core.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+check: build/test
+	./build/test
+demo: all meshes
+	python3 $(EX)/render.py --width 640 --spp 12 0 1
+
+.PHONY: check-demo
+check-demo: demo
+	python3 tests/check_demo.py
