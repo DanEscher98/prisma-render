@@ -46,6 +46,8 @@ const fs = require("node:fs");
     });
     await page.goto("https://preview.test/");
     await page.waitForSelector("#notice", { state: "hidden", timeout: 12000 });
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    assert.equal(await page.locator("#light").innerText(), "HDR light");
     const idle = () => page.waitForFunction(() => !window.moving);
     const zoom = async (val) => {
       await idle();
@@ -61,6 +63,9 @@ const fs = require("node:fs");
     };
     for (const id of ["strawberry", "raspberry"]) {
       await page.tap("#" + id);
+      const fruit = id === "strawberry" ? "Strawberry" : "Raspberry";
+      assert.equal(await page.locator("#" + id).innerText(), fruit);
+      assert((await page.locator("canvas").getAttribute("aria-label")).startsWith(fruit));
       const front = await shot(id + "-front-hdr");
       await page.tap("#light");
       assert(!(await shot(id + "-front-original")).equals(front));
