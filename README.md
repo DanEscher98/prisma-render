@@ -1,16 +1,29 @@
 # Prisma Engine
 
 Prisma is an experimental, header-only **C++20 CPU renderer** for product images.
-Build a triangle mesh, define its surface and lighting in code, and render a square
-image offline. The core needs no GPU, browser, asset server or other graphics engine.
+It renders triangle meshes offline without a GPU, browser or external graphics engine.
 
-| Berry POP · Raspberry | Berry POP · Strawberry |
+## Néctar · one raspberry, two renderers
+
+| Blender Cycles · 31.045 s | Prisma Lab · 12.226 s |
 | :---: | :---: |
-| ![Glossy raspberry with translucent red lobes on pink](examples/berry-pop/reference/F000.png) | ![Red gel strawberry with gold seeds and green leaves on pink](examples/berry-pop/reference/F001.png) |
-| 401,256 triangles · frame 0 | 324,644 triangles · frame 1 |
+| [![Cycles raspberry with a glossy upper rim and visible fibers](benchmarks/nectar/results/cycles.png)](benchmarks/nectar/results/cycles.png) | [![Prisma Lab raspberry with granular highlights and deep red shadows](benchmarks/nectar/results/prisma.png)](benchmarks/nectar/results/prisma.png) |
 
-These are the actual 640 × 640 CPU regression images, rendered at 12 samples per pixel.
-The renderer generates both from geometry; it never reads the reference PNGs.
+Each image comes from the median **complete run**, from an empty configured
+scene to a saved PNG. Both paths used 310,859 triangles, 1080 × 1080 pixels,
+24 samples per pixel and four CPU threads on the same AMD EPYC-Milan.
+
+| Stage (seconds) | Blender Cycles 5.2.3 LTS | Prisma Lab |
+| --- | ---: | ---: |
+| Generation and remaining setup | 0.135 | 0.094 |
+| Mesh assembly | 0.923 | 0.130 |
+| Render and save | 29.987 | 12.002 |
+| **Total** | **31.045** | **12.226** |
+
+The Lab snapshot includes a specialized lens and raspberry shader **not present
+in the base library**. Materials, lighting and work per sample differ. The images
+show those differences; these times do not establish a general speedup at equal
+quality. [Inspect all six runs, earlier controls and reproduction commands](benchmarks/nectar/README.md).
 
 [Setup by OS](docs/setup.md) · [Write a scene](docs/scenes.md) · [Tests and troubleshooting](docs/testing.md) · [Néctar benchmark](benchmarks/nectar/README.md)
 
@@ -41,8 +54,10 @@ pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts
 make check-demo
 ```
 
-Open `out/F000.png` and `out/F001.png`. Expect an **exact RGB match** for both on
-a matching toolchain. Use `make demo` to render without comparing. Once the
+The demo renders a raspberry (`out/F000.png`, 401,256 triangles) and a strawberry
+(`out/F001.png`, 324,644 triangles) at 640 × 640 and 12 samples per pixel.
+Only the test reads the reference PNGs. Expect an **exact RGB match** on a
+matching toolchain. Use `make demo` to render without comparing. Once the
 executable and meshes exist, choose individual frames and quality settings:
 
 ```sh
@@ -84,28 +99,6 @@ or [strawberry macro](http://127.0.0.1:8000/#macro). Stop the server with Ctrl+C
 - Focus the canvas for arrow keys, Shift+arrows, +/− and 0.
 - Switch lighting without losing the camera pose. The HDR studio uses a
   procedural 256 × 128 environment, not a photograph.
-
-## Néctar · one raspberry, two renderers
-
-| Blender Cycles · 31.045 s | Prisma Lab · 12.226 s |
-| :---: | :---: |
-| [![Cycles raspberry with a glossy upper rim and visible fibers](benchmarks/nectar/results/cycles.png)](benchmarks/nectar/results/cycles.png) | [![Prisma Lab raspberry with granular highlights and deep red shadows](benchmarks/nectar/results/prisma.png)](benchmarks/nectar/results/prisma.png) |
-
-Each image comes from the median **complete run**, from an empty configured
-scene to a saved PNG. Both paths used 310,859 triangles, 1080 × 1080 pixels,
-24 samples per pixel and four CPU threads on the same AMD EPYC-Milan.
-
-| Stage (seconds) | Blender Cycles 5.2.3 LTS | Prisma Lab |
-| --- | ---: | ---: |
-| Generation and remaining setup | 0.135 | 0.094 |
-| Mesh assembly | 0.923 | 0.130 |
-| Render and save | 29.987 | 12.002 |
-| **Total** | **31.045** | **12.226** |
-
-The Lab snapshot includes a specialized lens and raspberry shader **not present
-in the base library**. Materials, lighting and work per sample differ. The images
-show those differences; these times do not establish a general speedup at equal
-quality. [Inspect all six runs, earlier controls and reproduction commands](benchmarks/nectar/README.md).
 
 ## Where to start in the code
 
