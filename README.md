@@ -1,88 +1,123 @@
 # Prisma Engine
 
-Motor experimental de renderizado offline en CPU para imágenes de producto.
-La biblioteca C++20 es independiente de la escena y no requiere un motor gráfico externo.
+Prisma is an experimental, header-only **C++20 CPU renderer** for product images.
+Build a triangle mesh, define its surface and lighting in code, and render a square
+image offline. The core needs no GPU, browser, asset server or other graphics engine.
 
-| Frambuesa | Fresa |
+| Berry POP · Raspberry | Berry POP · Strawberry |
 | :---: | :---: |
-| ![Frambuesa de gel rojo](examples/berry-pop/reference/F000.png) | ![Fresa de gel rojo](examples/berry-pop/reference/F001.png) |
+| ![Glossy raspberry with translucent red lobes on pink](examples/berry-pop/reference/F000.png) | ![Red gel strawberry with gold seeds and green leaves on pink](examples/berry-pop/reference/F001.png) |
+| 401,256 triangles · frame 0 | 324,644 triangles · frame 1 |
 
-## Núcleo
+These are the actual 640 × 640 CPU regression images, rendered at 12 samples per pixel.
+The renderer generates both from geometry; it never reads the reference PNGs.
 
-Se necesita GNU Make y un compilador C++20 con hilos. Desde la raíz:
+[Setup by OS](docs/setup.md) · [Write a scene](docs/scenes.md) · [Tests and troubleshooting](docs/testing.md) · [Néctar benchmark](benchmarks/nectar/README.md)
+
+## First render
+
+Start with Git, GNU Make and a C++20 compiler with thread support.
+Use a POSIX shell; on Windows use [WSL](docs/setup.md#windows).
+This repository is private, so authenticate with a GitHub account that has read access.
 
 ```sh
+git clone --branch dev https://github.com/Mdx2025/prisma-render.git
+cd prisma-render
 make check
 ```
 
-Esta prueba compila y usa la biblioteca sin Node, Python ni archivos de escenas.
-Para integrarla en otro proyecto, agregá `include/` al directorio de cabeceras
-e incluí `<prisma/render.hpp>`. Compilá con `-std=c++20 -pthread -ffp-contract=off`.
+Expect `PASS: BVH, masks, normals, PPM and thread determinism`. The test renders
+a 32 × 32 scene twice and compares the files. For a larger image, try the
+[standalone triangle](docs/scenes.md) or render the fruit below.
 
-- [math.hpp](include/prisma/math.hpp): vectores, óptica y muestreo determinista.
-- [mesh.hpp](include/prisma/mesh.hpp): triángulos, jerarquía BVH e intersecciones.
-- [studio.hpp](include/prisma/studio.hpp): luces de área, oclusión, reflejos y transmisión del gel.
-- [render.hpp](include/prisma/render.hpp): cámara ortográfica, muestreo multihilo y salida PPM.
+## Render Berry POP
 
-El motor recibe una malla, una función de materiales y luces. La malla debe estar
-construida con `Mesh::build()` antes del render y permanecer viva e inmutable mientras
-se usa el estudio. La primera versión expone un encuadre cuadrado y un modelo de
-gel calibrado para producto, no un simulador óptico de propósito general.
-
-## Ejemplo Berry POP
-
-[La escena](examples/berry-pop/main.cpp) define acabados, luces y encuadre.
-En el flujo offline sólo el exportador de geometría usa Three.js 0.180.0 (MIT). Python escribe
-el PNG sin modificar las muestras RGB. No se requieren navegador, GPU ni servicios.
-
-Con Node.js 22+, pnpm 11 y Python 3.9+, desde la raíz:
+Add Node.js 24, pnpm 11 and Python 3.9+ for the example. Node and Three.js
+0.180.0 export geometry; C++ computes the image; Python packages the RGB bytes
+as PNG without changing them. Run all commands from the repository root.
 
 ```sh
 pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts
 make check-demo
 ```
 
-Genera `out/F000.png` y `out/F001.png` a 640 × 640 con 12 muestras por píxel
-y compara el RGB con las referencias. Usá `make demo` para generar sin comparar.
-Las referencias son salidas de prueba, nunca entradas del motor. La prueba es
-exacta con la misma cadena de herramientas; otras bibliotecas matemáticas pueden
-producir pequeñas diferencias de redondeo.
-
-Para reproducir la entrega de 1536 × 1536 después del paso anterior:
+Open `out/F000.png` and `out/F001.png`. Expect an **exact RGB match** for both on
+a matching toolchain. Use `make demo` to render without comparing. Once the
+executable and meshes exist, choose individual frames and quality settings:
 
 ```sh
+# Fast strawberry close-up → out/F001-macro.png
+python3 examples/berry-pop/render.py --width 320 --spp 4 --macro 1
+
+# Full frames → out/full/F000.png and out/full/F001.png
 python3 examples/berry-pop/render.py --out out/full --width 1536 --spp 40 --threads 8 0 1
 ```
 
-Agregá `--macro` para un plano más cerrado. El ancho debe ser múltiplo de 16.
-Las mallas binarias de `build/` son temporales y locales a la máquina.
+| Argument | Default | Accepted values |
+| --- | --- | --- |
+| Frame IDs | Required | 0 (raspberry), 1 (strawberry), or both |
+| `--width` | 1280 | 64–8192 pixels, multiple of 16 |
+| `--spp` | 8 | 1–4096 camera samples per pixel |
+| `--threads` | 4 | 1–128 workers |
+| `--out` | `out` | Output directory; matching filenames are replaced |
+| `--macro` | Off | Tighter framing; adds `-macro` to the filename |
 
-## Vista 3D interactiva
+## Explore the shapes in 3D
 
-Para un enlace de revisión de Berry POP, usar por defecto el **visor interactivo**
-en vez de una galería de PNG. Después de instalar las dependencias del ejemplo,
-ejecutar `make preview` y servir por HTTP únicamente `build/preview/`. No requiere
-CDN ni imágenes externas. Usa WebGL 2 y las mismas mallas del exportador; el
-sombreado Three.js es una aproximación en tiempo real, no el render C++.
+After installing the example dependencies, build the optional WebGL 2 viewer.
+It uses the same geometry generators but approximates the shading in real time.
+**Use the CPU PNGs, not browser screenshots, to judge the offline renderer.**
 
-- Arrastrar gira; rueda o pinza acerca al punto de interés (50–500 %).
-  Con dos dedos, Mayús o el botón de movimiento se desplaza el encuadre.
-  Doble clic restablece. Con el lienzo enfocado: flechas, +, − y 0.
-- El botón de luz alterna entre el estudio HDR y la iluminación original sin
-  cambiar de pose. Inicio alternativo: `?light=original#raspberry` o `#macro`.
-  El entorno es una textura HDR sintética de 256 × 128, calculada una vez;
-  sus reflejos siguen la normal de la superficie. No es una foto HDRI.
-- Para otros modelos reutilizar [attachCamera](viewer/camera.mjs):
-  `attachCamera(canvas, draw, {width, height, panLimit})`. La función
-  `draw(w, h, scale, x, y, yaw, pitch)` recibe el tamaño en píxeles CSS,
-  la escala, el desplazamiento en unidades de escena y los ángulos en radianes.
-  Usar un canvas enfocable con `touch-action: none`. El controlador suaviza
-  con tiempos de 36 ms durante el arrastre y 78 ms al soltar o usar la rueda,
-  detiene los cuadros en reposo y respeta movimiento reducido. Usar
-  `update()` al cambiar de luz y `dispose()` al desmontar el visor.
+```sh
+make preview
+python3 -m http.server 8000 --bind 127.0.0.1 --directory build/preview
+```
 
-## Desarrollo
+Open [the local viewer](http://127.0.0.1:8000/) in a browser. Try
+[original lighting on the raspberry](http://127.0.0.1:8000/?light=original#raspberry)
+or [strawberry macro](http://127.0.0.1:8000/#macro). Stop the server with Ctrl+C.
 
-La rama de trabajo es `dev`; `main` está reservada para versiones aprobadas.
-En la flota MDX, ejecutar los comandos de compilación y prueba mediante
-`test-remote`, como indica [la receta de verificación](.claude/skills/verify/SKILL.md).
+![Interactive strawberry preview with fruit selector, HDR light and camera controls](docs/viewer.png)
+
+- Drag to rotate. Scroll or pinch to zoom around a point (50–500%).
+- Pan with two fingers, Shift-drag or the Pan button. Double-click to reset.
+- Focus the canvas for arrow keys, Shift+arrows, +/− and 0.
+- Switch lighting without losing the camera pose. The HDR studio uses a
+  procedural 256 × 128 environment, not a photograph.
+
+## Néctar · one raspberry, two renderers
+
+| Blender Cycles · 31.045 s | Prisma Lab · 12.226 s |
+| :---: | :---: |
+| [![Cycles raspberry with a glossy upper rim and visible fibers](benchmarks/nectar/results/cycles.png)](benchmarks/nectar/results/cycles.png) | [![Prisma Lab raspberry with granular highlights and deep red shadows](benchmarks/nectar/results/prisma.png)](benchmarks/nectar/results/prisma.png) |
+
+Each image comes from the median **complete run**, from an empty configured
+scene to a saved PNG. Both paths used 310,859 triangles, 1080 × 1080 pixels,
+24 samples per pixel and four CPU threads on the same AMD EPYC-Milan.
+
+| Stage (seconds) | Blender Cycles 5.2.3 LTS | Prisma Lab |
+| --- | ---: | ---: |
+| Generation and remaining setup | 0.135 | 0.094 |
+| Mesh assembly | 0.923 | 0.130 |
+| Render and save | 29.987 | 12.002 |
+| **Total** | **31.045** | **12.226** |
+
+The Lab snapshot includes a specialized lens and raspberry shader **not present
+in the base library**. Materials, lighting and work per sample differ. The images
+show those differences; these times do not establish a general speedup at equal
+quality. [Inspect all six runs, earlier controls and reproduction commands](benchmarks/nectar/README.md).
+
+## Where to start in the code
+
+| Task | Source |
+| --- | --- |
+| Follow a complete scene from mesh to image | [Berry POP](examples/berry-pop/main.cpp) |
+| Understand vectors, optics and deterministic sampling | [math.hpp](include/prisma/math.hpp) |
+| Build a bounding volume hierarchy (BVH) and trace rays | [mesh.hpp](include/prisma/mesh.hpp) |
+| Change area lights, occlusion, reflections and gel transmission | [studio.hpp](include/prisma/studio.hpp) |
+| Follow the orthographic camera, thread pool and PPM output | [render.hpp](include/prisma/render.hpp) |
+| Reuse the browser camera | [camera.mjs](viewer/camera.mjs) |
+
+Work from `dev` and open pull requests back to `dev`. The `main` branch is for
+approved releases. On MDX fleet hosts, use `test-remote` for builds and tests
+as described in the [verification recipe](.claude/skills/verify/SKILL.md).

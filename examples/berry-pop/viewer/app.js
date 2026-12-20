@@ -28,16 +28,16 @@ try {
       macro.textContent = "Macro";
     },
   });
-  function select(fresa) {
-    scene.select(fresa);
-    raspberry.setAttribute("aria-pressed", String(!fresa));
-    strawberry.setAttribute("aria-pressed", String(fresa));
+  function select(isStrawberry) {
+    scene.select(isStrawberry);
+    raspberry.setAttribute("aria-pressed", String(!isStrawberry));
+    strawberry.setAttribute("aria-pressed", String(isStrawberry));
     canvas.setAttribute(
       "aria-label",
-      (fresa ? "Fresa" : "Frambuesa") +
-        ". Arrastra para girar, usa la rueda o dos dedos para acercar.",
+      (isStrawberry ? "Strawberry" : "Raspberry") +
+        ". Drag to rotate, scroll or pinch to zoom. Double-click to reset.",
     );
-    macro.hidden = !fresa;
+    macro.hidden = !isStrawberry;
     camera.reset({ instant: true });
   }
   raspberry.onclick = () => select(false);
@@ -51,12 +51,12 @@ try {
       magnification: 2.2,
       offsetY: Math.max(100, 296 - (camera.span * 0.2) / 2.2),
     });
-    macro.textContent = "Completa";
+    macro.textContent = "Full";
   };
   function illuminate(enabled) {
     studioUniforms.useStudio.value = enabled;
     light.setAttribute("aria-pressed", String(enabled));
-    light.textContent = enabled ? "Luz HDR" : "Luz original";
+    light.textContent = enabled ? "HDR light" : "Original light";
     camera.update();
   }
   light.onclick = () => illuminate(!studioUniforms.useStudio.value);
@@ -80,6 +80,6 @@ try {
   document.querySelector(".fruit").hidden = light.hidden = false;
 } catch (error) {
   notice.textContent =
-    "No se pudo abrir el modelo 3D. Verifica que WebGL 2 esté activo y recarga la página.";
+    "Could not open the 3D model. Check that WebGL 2 is enabled and reload the page.";
   console.error(error);
 }

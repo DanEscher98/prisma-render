@@ -1,0 +1,92 @@
+# Verification and troubleshooting
+
+[Setup](setup.md) · [Render commands](../README.md) · [Benchmark protocol](../benchmarks/nectar/README.md)
+
+Run from the repository root. The three checks below are separate: a passing
+core test does not confirm that a browser can load the viewer.
+
+## Core
+
+```sh
+make check
+```
+
+[The C++ test](../tests/core.cpp) checks rejection of an empty mesh, BVH hits
+and misses, masks, ray limits, normals, PPM header and payload, background and
+center pixels. It requires identical bytes with one and three workers.
+Keep assertions enabled; do not supply `-DNDEBUG` for this check.
+
+## Berry POP
+
+```sh
+pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts
+make check-demo
+```
+
+[The PNG test](../tests/check_demo.py) checks 640 × 640, 8-bit RGB, then
+compares the decompressed unfiltered scanlines to the checked-in references.
+It is specific to this writer, not a general PNG comparator. Both files should
+report `exact RGB match`. For visual review, check the lobes and reflections
+on the raspberry and the leaves, seeds and stem on the strawberry.
+
+## Viewer
+
+After installing the Berry POP dependencies, install the test browser separately.
+This keeps Playwright out of the example lockfile.
+
+```sh
+make preview
+npm install --prefix build/qa --no-audit --no-fund playwright@1.56.1
+build/qa/node_modules/.bin/playwright install chromium --only-shell
+NODE_PATH="$PWD/build/qa/node_modules" node tests/preview.cjs
+```
+
+[The browser test](../tests/preview.cjs) serves built files in memory, with no
+running HTTP server. It checks English labels, rotation, lighting changes with
+pose preserved, reset, macro, pinch, pan, wheel smoothing, keyboard controls and
+browser errors. Inspect `build/mobile.png`, `build/desktop.png` and the per-fruit
+front and side captures. The test uses a headless browser with sandboxing
+disabled; use an isolated test environment and trusted local files only.
+
+## Benchmark data
+
+Recalculate the six CSV rows without Blender, then compare with the archive:
+
+```sh
+mkdir -p build
+python3 benchmarks/nectar/report.py benchmarks/nectar/results/takes.json > build/recomputed.csv
+diff -u benchmarks/nectar/results/benchmark.csv build/recomputed.csv
+```
+
+No diff is expected. This tests the recorded data, not the current machine's speed.
+For new measurements, use the [separate Linux harness](../benchmarks/nectar/README.md).
+
+## Common problems
+
+| Symptom | What to check |
+| --- | --- |
+| Repository not found | Confirm your GitHub account can read the private repository and Git uses that account. |
+| Missing `std::jthread` or `starts_with` | Check both compiler and standard library versions. Restore `-std=c++20` if overriding flags. |
+| Missing `three` | Install from the repository root with `pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts`. |
+| Cannot open a mesh or find the executable | Run `make all meshes` before calling the Python script directly. Run it from the repository root. |
+| Outside render limits | Check the [CLI limits](../README.md#render-berry-pop); use 320 pixels, 4 samples and 4 workers as a small case. |
+| Pixel mismatch | Check frame IDs, dimensions, sampling and compiler flags. Rebuild with `make -B check-demo`. Different math libraries can round differently. Inspect actual vs expected; do not replace references to silence a failure. |
+| Blank viewer | Serve only `build/preview/` over HTTP, not `file://`. Check WebGL 2 support, the browser console and that `make preview` ran after the last change. |
+| Playwright missing or unsupported | Run the isolated install above. Chromium was checked on Ubuntu 24.04 x64; Playwright 1.56.1 could not install its shell on Ubuntu 26.04 x64. Use a supported browser environment. |
+| Cannot write a frame | Check that the output directory exists, is writable and has space. Reduce the width before increasing sample count. |
+
+## Reference check record
+
+The English guide was checked on Linux against the files in this repository.
+This is a record of the guide validation, not a live CI badge.
+
+| Check | Observed result |
+| --- | --- |
+| C++ core and standalone example | Thread outputs identical; 256 × 256 triangle rendered and inspected |
+| Berry POP | Both 640 × 640 renders matched every reference RGB channel; 320 × 320 macro rendered |
+| Chromium | Mobile (390 × 844) and desktop (1280 × 800) captures inspected; interaction checks passed on Ubuntu 24.04 |
+| Néctar archive | Six CSV rows regenerated exactly from timestamps |
+| Néctar native still | 1080 × 1080 RGB matched the archived Prisma PNG exactly |
+
+The native still check does not benchmark Blender. [Recorded paired runs](../benchmarks/nectar/README.md#recorded-runs)
+are separate evidence. Native Windows, WSL and macOS were not exercised in this validation.

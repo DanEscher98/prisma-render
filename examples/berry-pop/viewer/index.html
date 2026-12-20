@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
@@ -182,27 +182,27 @@
     }
   </style>
   <canvas
-    aria-label="Frambuesa de cristal. Arrastra para girar, usa la rueda o dos dedos para ajustar el zoom. Doble clic para volver."
+    aria-label="Raspberry. Drag to rotate, scroll or pinch to zoom. Double-click to reset."
     tabindex="0"
   ></canvas>
-  <div class="fruit" role="group" aria-label="Fruta" hidden>
-    <button id="raspberry" aria-pressed="true">Frambuesa</button>
-    <button id="strawberry" aria-pressed="false">Fresa</button>
+  <div class="fruit" role="group" aria-label="Fruit" hidden>
+    <button id="raspberry" aria-pressed="true">Raspberry</button>
+    <button id="strawberry" aria-pressed="false">Strawberry</button>
     <button id="macro" hidden>Macro</button>
   </div>
-  <nav aria-label="Controles de la vista" hidden>
-    <button id="less" title="Alejar (−)" aria-label="Alejar">
+  <nav aria-label="View controls" hidden>
+    <button id="less" title="Zoom out (−)" aria-label="Zoom out">
       <svg viewBox="0 0 24 24"><path d="M4 12h16" /></svg>
     </button>
     <output aria-label="Zoom">100%</output>
-    <button id="more" title="Acercar (+)" aria-label="Acercar">
+    <button id="more" title="Zoom in (+)" aria-label="Zoom in">
       <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg>
     </button>
     <i></i>
     <button
       id="move"
-      title="Mover encuadre"
-      aria-label="Mover encuadre"
+      title="Pan"
+      aria-label="Pan"
       aria-pressed="false"
     >
       <svg viewBox="0 0 24 24">
@@ -213,14 +213,14 @@
     </button>
     <button
       id="home"
-      title="Restablecer vista (0)"
-      aria-label="Restablecer vista"
+      title="Reset view (0)"
+      aria-label="Reset view"
     >
       <svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1.4 7M4 4v6h6" /></svg>
     </button>
   </nav>
-  <button class="studio" id="light" aria-pressed="true" hidden>Luz HDR</button>
-  <p id="notice" role="status">Cargando modelos 3D…</p>
+  <button class="studio" id="light" aria-pressed="true" hidden>HDR light</button>
+  <p id="notice" role="status">Loading 3D models…</p>
   <script type="importmap">
     { "imports": { "three": "./three.module.min.js" } }
   </script>
