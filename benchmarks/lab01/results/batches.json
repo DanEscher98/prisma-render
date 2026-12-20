@@ -1,0 +1,184 @@
+{
+  "guide": 159,
+  "batches": [
+    {
+      "agent": "a",
+      "seconds": 4.2098069190979,
+      "jsonlTokens": 83
+    },
+    {
+      "agent": "b",
+      "seconds": 6.392265319824219,
+      "jsonlTokens": 83
+    },
+    {
+      "agent": "c",
+      "seconds": 4.517441749572754,
+      "jsonlTokens": 85
+    }
+  ],
+  "items": [
+    {
+      "agent": "a",
+      "spec": {
+        "scene": "ruby",
+        "look": "macro",
+        "width": 192,
+        "angle": -19,
+        "spp": 4
+      },
+      "tokens": 23,
+      "msWithStartup": 282.3541359975934,
+      "hash": "b95ea1efd6ac68e72bf45cac235c191280cb25357bdcaf2c2ccfe99b3ef27ff2",
+      "image": "out/test-a0.ppm"
+    },
+    {
+      "agent": "a",
+      "spec": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 8,
+        "width": 160,
+        "spp": 6
+      },
+      "tokens": 22,
+      "msWithStartup": 190.685705980286,
+      "hash": "d343ae611a6159ac2c0fed7e0ca8a6cdc29ddf973ffbef3f22e21085b8245888",
+      "image": "out/test-a1.ppm"
+    },
+    {
+      "agent": "a",
+      "spec": {
+        "scene": "mist",
+        "points": 23000,
+        "time": 0.35,
+        "width": 184
+      },
+      "tokens": 20,
+      "msWithStartup": 63.09897406026721,
+      "hash": "b87f12cff7331e756e999a593857a20365f412c6d0cc72b59630fb9450c0b356",
+      "image": "out/test-a2.ppm"
+    },
+    {
+      "agent": "a",
+      "spec": {
+        "scene": "flow",
+        "time": 1,
+        "points": 31500,
+        "width": 240
+      },
+      "tokens": 18,
+      "msWithStartup": 79.36406298540533,
+      "hash": "b00c0212752122a64a7cabc1d5040f604d135e73e6791910be0716e3f5d35932",
+      "image": "out/test-a3.ppm"
+    },
+    {
+      "agent": "b",
+      "spec": {
+        "scene": "glass",
+        "look": "clear",
+        "width": 192,
+        "angle": -14,
+        "spp": 3
+      },
+      "tokens": 23,
+      "msWithStartup": 150.6953239440918,
+      "hash": "c4f0e5df5f917c9a9606420bf47d0de85825d6a89554e2f9f212d811fbdd68f7",
+      "image": "out/test-b0.ppm"
+    },
+    {
+      "agent": "b",
+      "spec": {
+        "scene": "flow",
+        "points": 22500,
+        "time": 0.5,
+        "width": 144
+      },
+      "tokens": 20,
+      "msWithStartup": 64.70707594417036,
+      "hash": "638de2628f930fb20da5d1f67de4cdab8c8fdaaf2f2d6f33536bc74c282b6db6",
+      "image": "out/test-b1.ppm"
+    },
+    {
+      "agent": "b",
+      "spec": {
+        "scene": "ruby",
+        "look": "front",
+        "angle": 26,
+        "width": 180,
+        "spp": 6
+      },
+      "tokens": 22,
+      "msWithStartup": 273.310714866966,
+      "hash": "1d5965419000b749f05277ad12e143946b906d260b6cf7ef1cd1519623d14ca2",
+      "image": "out/test-b2.ppm"
+    },
+    {
+      "agent": "b",
+      "spec": {
+        "scene": "mist",
+        "time": 0,
+        "points": 32000,
+        "width": 224
+      },
+      "tokens": 18,
+      "msWithStartup": 72.31632294133306,
+      "hash": "678a37c65d5a1c75d812878f1416b77ba7c58a55ee9ae53d687c87dc1c32784a",
+      "image": "out/test-b3.ppm"
+    },
+    {
+      "agent": "c",
+      "spec": {
+        "scene": "mist",
+        "width": 176,
+        "time": 0.6,
+        "points": 42000
+      },
+      "tokens": 20,
+      "msWithStartup": 83.8905000127852,
+      "hash": "b45c9a30f67279c6f3f3ed38704099a72a643940c15a10132d43f400798a5d20",
+      "image": "out/test-c0.ppm"
+    },
+    {
+      "agent": "c",
+      "spec": {
+        "scene": "ruby",
+        "look": "smooth",
+        "angle": -17,
+        "width": 184,
+        "spp": 4
+      },
+      "tokens": 23,
+      "msWithStartup": 274.1549371276051,
+      "hash": "495794cd3412922db13d56f57557dfdc93d7b96c474c6432f3fadc571f8f9a3c",
+      "image": "out/test-c1.ppm"
+    },
+    {
+      "agent": "c",
+      "spec": {
+        "scene": "flow",
+        "points": 26600,
+        "time": 0.9,
+        "width": 200
+      },
+      "tokens": 20,
+      "msWithStartup": 70.9150789771229,
+      "hash": "1a3cdd5f8e1d2e4509f6e2789822f21f27ad824b0064eebe252d42a0cd408ece",
+      "image": "out/test-c2.ppm"
+    },
+    {
+      "agent": "c",
+      "spec": {
+        "scene": "glass",
+        "look": "studio",
+        "angle": 14,
+        "width": 220,
+        "spp": 5
+      },
+      "tokens": 22,
+      "msWithStartup": 228.15118916332722,
+      "hash": "b0c5c58a0bc00f7cef3a6b5e6265102509c696ca16f92fc5242b489dff50c8c4",
+      "image": "out/test-c3.ppm"
+    }
+  ]
+}

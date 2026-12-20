@@ -5,6 +5,8 @@
 Run from the repository root. The three checks below are separate: a passing
 core test does not confirm that a browser can load the viewer.
 
+[Lab 01: optics, particles and simulation checks](../benchmarks/lab01/README.md)
+
 ## Core
 
 ```sh
@@ -30,6 +32,8 @@ report `exact RGB match`. For visual review, check the lobes and reflections
 on the raspberry and the leaves, seeds and stem on the strawberry.
 
 ## Viewer
+
+[Launch the viewer and learn the controls](viewer.md).
 
 After installing the Berry POP dependencies, install the test browser separately.
 This keeps Playwright out of the example lockfile.
@@ -69,7 +73,7 @@ For new measurements, use the [separate Linux harness](../benchmarks/nectar/READ
 | Missing `std::jthread` or `starts_with` | Check both compiler and standard library versions. Restore `-std=c++20` if overriding flags. |
 | Missing `three` | Install from the repository root with `pnpm --dir examples/berry-pop install --frozen-lockfile --ignore-scripts`. |
 | Cannot open a mesh or find the executable | Run `make all meshes` before calling the Python script directly. Run it from the repository root. |
-| Outside render limits | Check the [CLI limits](../README.md#render-berry-pop); use 320 pixels, 4 samples and 4 workers as a small case. |
+| Outside render limits | Check the [CLI limits](berry-pop.md); use 320 pixels, 4 samples and 4 workers as a small case. |
 | Pixel mismatch | Check frame IDs, dimensions, sampling and compiler flags. Rebuild with `make -B check-demo`. Different math libraries can round differently. Inspect actual vs expected; do not replace references to silence a failure. |
 | Blank viewer | Serve only `build/preview/` over HTTP, not `file://`. Check WebGL 2 support, the browser console and that `make preview` ran after the last change. |
 | Playwright missing or unsupported | Run the isolated install above. Chromium was checked on Ubuntu 24.04 x64; Playwright 1.56.1 could not install its shell on Ubuntu 26.04 x64. Use a supported browser environment. |

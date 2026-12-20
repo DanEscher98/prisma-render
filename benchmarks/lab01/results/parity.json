@@ -1,0 +1,1808 @@
+{
+  "cpu": "AMD EPYC 7413 24-Core Processor",
+  "chromium": "141.0.7390.37",
+  "wasm": 74906,
+  "html": 118679,
+  "runs": [
+    {
+      "group": "view",
+      "index": 0,
+      "job": {
+        "scene": "ruby",
+        "look": "studio",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 39.72387,
+        "trace": 241.39258
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 68,
+        "bvh": 94.70000004768372,
+        "trace": 427.89999985694885,
+        "total": 591.1000001430511,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 592.2000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 68,
+            "bvh": 94.70000004768372,
+            "trace": 427.89999985694885,
+            "total": 591.1000001430511,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "fd70fd1b4a7b09c81ffde978c1a421d6061a2618a0e1b6a1fc8defb6121617f0",
+      "webHash": "fd70fd1b4a7b09c81ffde978c1a421d6061a2618a0e1b6a1fc8defb6121617f0"
+    },
+    {
+      "group": "view",
+      "index": 1,
+      "job": {
+        "scene": "ruby",
+        "look": "studio",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.293592,
+        "trace": 252.697456
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 81.39999985694885,
+        "bvh": 97.10000014305115,
+        "trace": 427.60000014305115,
+        "total": 606.5,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 607.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 81.39999985694885,
+            "bvh": 97.10000014305115,
+            "trace": 427.60000014305115,
+            "total": 606.5,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "54cf16fb82a0acc05a024620d1b9e1d192ec7193246193326469fdc965aa424b",
+      "webHash": "54cf16fb82a0acc05a024620d1b9e1d192ec7193246193326469fdc965aa424b"
+    },
+    {
+      "group": "view",
+      "index": 2,
+      "job": {
+        "scene": "ruby",
+        "look": "smooth",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.83062,
+        "trace": 234.435301
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 52.39999985694885,
+        "bvh": 93.40000009536743,
+        "trace": 413.39999985694885,
+        "total": 559.6999998092651,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 560.2000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 52.39999985694885,
+            "bvh": 93.40000009536743,
+            "trace": 413.39999985694885,
+            "total": 559.6999998092651,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "3248ae0d10e808bc07a62d60ca8bf7b74a192cf36ed69bbb9c4b0e1329c2cd92",
+      "webHash": "3248ae0d10e808bc07a62d60ca8bf7b74a192cf36ed69bbb9c4b0e1329c2cd92"
+    },
+    {
+      "group": "view",
+      "index": 3,
+      "job": {
+        "scene": "ruby",
+        "look": "smooth",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.646345,
+        "trace": 240.968679
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 103,
+        "bvh": 93.09999990463257,
+        "trace": 435.90000009536743,
+        "total": 632.3999998569489,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 632.9000000953674,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 103,
+            "bvh": 93.09999990463257,
+            "trace": 435.90000009536743,
+            "total": 632.3999998569489,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c33a39e7a15921e2ec1d42505c4d871f6d2cf7c789bc477469a161f649fb551a",
+      "webHash": "c33a39e7a15921e2ec1d42505c4d871f6d2cf7c789bc477469a161f649fb551a"
+    },
+    {
+      "group": "view",
+      "index": 4,
+      "job": {
+        "scene": "ruby",
+        "look": "front",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.919534,
+        "trace": 171.658073
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 52.799999952316284,
+        "bvh": 93.09999990463257,
+        "trace": 300.3999996185303,
+        "total": 447,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 447.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 52.799999952316284,
+            "bvh": 93.09999990463257,
+            "trace": 300.3999996185303,
+            "total": 447,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "39b01d4cb7632407c7c9cb81b344c697ff065277e1db3790306f019a9b82431c",
+      "webHash": "39b01d4cb7632407c7c9cb81b344c697ff065277e1db3790306f019a9b82431c"
+    },
+    {
+      "group": "view",
+      "index": 5,
+      "job": {
+        "scene": "ruby",
+        "look": "front",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.046718,
+        "trace": 169.304604
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 77,
+        "bvh": 93.5,
+        "trace": 301.400000333786,
+        "total": 472.10000014305115,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 472.7999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 77,
+            "bvh": 93.5,
+            "trace": 301.400000333786,
+            "total": 472.10000014305115,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "676c0b243d55f536b1524c53bbcfae65a64e9a57e424e68b6696bcb33356672a",
+      "webHash": "676c0b243d55f536b1524c53bbcfae65a64e9a57e424e68b6696bcb33356672a"
+    },
+    {
+      "group": "view",
+      "index": 6,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.879773,
+        "trace": 243.793814
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 63,
+        "bvh": 93.09999990463257,
+        "trace": 429.7000002861023,
+        "total": 586.0999999046326,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 587.2999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 63,
+            "bvh": 93.09999990463257,
+            "trace": 429.7000002861023,
+            "total": 586.0999999046326,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "39f99425434925537598a5f483ec2446ee063e57c3e8a1d50bf672bc0d3d5d13",
+      "webHash": "39f99425434925537598a5f483ec2446ee063e57c3e8a1d50bf672bc0d3d5d13"
+    },
+    {
+      "group": "view",
+      "index": 7,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.195153,
+        "trace": 250.111089
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 77,
+        "bvh": 93,
+        "trace": 432.09999990463257,
+        "total": 602.1999998092651,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 602.7999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 77,
+            "bvh": 93,
+            "trace": 432.09999990463257,
+            "total": 602.1999998092651,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "8bee835279a3a2ca73c8332627e33af96315187d2b835e7b98ebfdae7dd15f8e",
+      "webHash": "8bee835279a3a2ca73c8332627e33af96315187d2b835e7b98ebfdae7dd15f8e"
+    },
+    {
+      "group": "view",
+      "index": 8,
+      "job": {
+        "scene": "glass",
+        "look": "studio",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.076464,
+        "trace": 209.344641
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 28.399999856948853,
+        "bvh": 37.80000019073486,
+        "trace": 334.099999666214,
+        "total": 401,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 401.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 28.399999856948853,
+            "bvh": 37.80000019073486,
+            "trace": 334.099999666214,
+            "total": 401,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c77d63c8e3154a5036389dce967590849984642de369250cc0e7cfcc326c3a07",
+      "webHash": "c77d63c8e3154a5036389dce967590849984642de369250cc0e7cfcc326c3a07"
+    },
+    {
+      "group": "view",
+      "index": 9,
+      "job": {
+        "scene": "glass",
+        "look": "studio",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.369694,
+        "trace": 179.362617
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 23.5,
+        "bvh": 36.700000047683716,
+        "trace": 268.69999980926514,
+        "total": 329.09999990463257,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 329.7000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 23.5,
+            "bvh": 36.700000047683716,
+            "trace": 268.69999980926514,
+            "total": 329.09999990463257,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "8f9a68d2116b54950ec48ac87568c1e91c0340791eafc227e8718978c96f43ca",
+      "webHash": "8f9a68d2116b54950ec48ac87568c1e91c0340791eafc227e8718978c96f43ca"
+    },
+    {
+      "group": "view",
+      "index": 10,
+      "job": {
+        "scene": "glass",
+        "look": "clear",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.018412,
+        "trace": 163.698303
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 17.09999990463257,
+        "bvh": 38.299999952316284,
+        "trace": 258.10000014305115,
+        "total": 314,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 314.7999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 17.09999990463257,
+            "bvh": 38.299999952316284,
+            "trace": 258.10000014305115,
+            "total": 314,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "84eebdca239a4cf0b33fa3492f4883a3deb62999a43f0e5e2ab81c7ea78ae9d5",
+      "webHash": "84eebdca239a4cf0b33fa3492f4883a3deb62999a43f0e5e2ab81c7ea78ae9d5"
+    },
+    {
+      "group": "view",
+      "index": 11,
+      "job": {
+        "scene": "glass",
+        "look": "clear",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.710564,
+        "trace": 147.596184
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 16.09999990463257,
+        "bvh": 36.60000014305115,
+        "trace": 213.70000004768372,
+        "total": 266.7000000476837,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 267,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 16.09999990463257,
+            "bvh": 36.60000014305115,
+            "trace": 213.70000004768372,
+            "total": 266.7000000476837,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "9b2ef3ccfdd6260e46971b165a249a2cf50eccc444ad4035a7d558711d306e4c",
+      "webHash": "9b2ef3ccfdd6260e46971b165a249a2cf50eccc444ad4035a7d558711d306e4c"
+    },
+    {
+      "group": "view",
+      "index": 12,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 17.260992,
+        "trace": 205.774438
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 30.799999952316284,
+        "bvh": 36.60000014305115,
+        "trace": 321.2999999523163,
+        "total": 389,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 389.7000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 30.799999952316284,
+            "bvh": 36.60000014305115,
+            "trace": 321.2999999523163,
+            "total": 389,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "72e7d694e9033b2daf0829cdf3e37144e8a4002d9ae3344bec999e744ea1efa5",
+      "webHash": "72e7d694e9033b2daf0829cdf3e37144e8a4002d9ae3344bec999e744ea1efa5"
+    },
+    {
+      "group": "view",
+      "index": 13,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 23,
+        "width": 192,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.826966,
+        "trace": 166.163159
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 19.799999952316284,
+        "bvh": 36.200000047683716,
+        "trace": 261.7999999523163,
+        "total": 317.7999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 318.2999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 19.799999952316284,
+            "bvh": 36.200000047683716,
+            "trace": 261.7999999523163,
+            "total": 317.7999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "969f830b4814f53cbe823d25b6447fa1b55acd81201999a0ef19d8b4da5fc073",
+      "webHash": "969f830b4814f53cbe823d25b6447fa1b55acd81201999a0ef19d8b4da5fc073"
+    },
+    {
+      "group": "speed",
+      "index": -1,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.014073,
+        "trace": 443.0402
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 18.09999990463257,
+        "bvh": 37.10000014305115,
+        "trace": 676.6999998092651,
+        "total": 732.5999999046326,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 733.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 18.09999990463257,
+            "bvh": 37.10000014305115,
+            "trace": 676.6999998092651,
+            "total": 732.5999999046326,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": -1,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.463364,
+        "trace": 516.630303
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 74.40000009536743,
+        "bvh": 95.09999990463257,
+        "trace": 898.2999994754791,
+        "total": 1068.2999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1069.2000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 74.40000009536743,
+            "bvh": 95.09999990463257,
+            "trace": 898.2999994754791,
+            "total": 1068.2999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 0,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.761305,
+        "trace": 519.107978
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 52.40000009536743,
+        "bvh": 93.09999990463257,
+        "trace": 902.9999995231628,
+        "total": 1049.2000000476837,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1050.2999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 52.40000009536743,
+            "bvh": 93.09999990463257,
+            "trace": 902.9999995231628,
+            "total": 1049.2000000476837,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 0,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 20.605839,
+        "trace": 434.034725
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 17.59999990463257,
+        "bvh": 37.40000009536743,
+        "trace": 678.2000000476837,
+        "total": 733.7000000476837,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 734.1000001430511,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 17.59999990463257,
+            "bvh": 37.40000009536743,
+            "trace": 678.2000000476837,
+            "total": 733.7000000476837,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 1,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.726996,
+        "trace": 428.722264
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 16.299999952316284,
+        "bvh": 37.09999990463257,
+        "trace": 676.7000005245209,
+        "total": 730.7999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 731.1000001430511,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 16.299999952316284,
+            "bvh": 37.09999990463257,
+            "trace": 676.7000005245209,
+            "total": 730.7999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 1,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.8511,
+        "trace": 520.262421
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 71.40000009536743,
+        "bvh": 92.20000004768372,
+        "trace": 901.2000002861023,
+        "total": 1065.4000000953674,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1066,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 71.40000009536743,
+            "bvh": 92.20000004768372,
+            "trace": 901.2000002861023,
+            "total": 1065.4000000953674,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 2,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.549275,
+        "trace": 516.167337
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 57.200000047683716,
+        "bvh": 91.90000009536743,
+        "trace": 909.7000000476837,
+        "total": 1059.6000001430511,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1060.6000001430511,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 57.200000047683716,
+            "bvh": 91.90000009536743,
+            "trace": 909.7000000476837,
+            "total": 1059.6000001430511,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 2,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.254603,
+        "trace": 430.072384
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 27.799999952316284,
+        "bvh": 39.299999952316284,
+        "trace": 688.3000001907349,
+        "total": 756.0999999046326,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 756.6000001430511,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 27.799999952316284,
+            "bvh": 39.299999952316284,
+            "trace": 688.3000001907349,
+            "total": 756.0999999046326,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 3,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.995626,
+        "trace": 419.779822
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 19.09999990463257,
+        "bvh": 38.299999952316284,
+        "trace": 688.1000003814697,
+        "total": 746.0999999046326,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 746.3999998569489,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 19.09999990463257,
+            "bvh": 38.299999952316284,
+            "trace": 688.1000003814697,
+            "total": 746.0999999046326,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 3,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.006819,
+        "trace": 529.518502
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 71,
+        "bvh": 94.79999995231628,
+        "trace": 923.1000001430511,
+        "total": 1089.7000000476837,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1090.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 71,
+            "bvh": 94.79999995231628,
+            "trace": 923.1000001430511,
+            "total": 1089.7000000476837,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 4,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 37.704925,
+        "trace": 518.14688
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 52.60000014305115,
+        "bvh": 93.29999995231628,
+        "trace": 906.1000001430511,
+        "total": 1052.7999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1053.5999999046326,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 52.60000014305115,
+            "bvh": 93.29999995231628,
+            "trace": 906.1000001430511,
+            "total": 1052.7999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 4,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.079799,
+        "trace": 420.25511
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 27.09999990463257,
+        "bvh": 37.299999952316284,
+        "trace": 679.3999998569489,
+        "total": 744.2999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 744.8999998569489,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 27.09999990463257,
+            "bvh": 37.299999952316284,
+            "trace": 679.3999998569489,
+            "total": 744.2999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 5,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.954606,
+        "trace": 415.008788
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 19.200000047683716,
+        "bvh": 37.299999952316284,
+        "trace": 674.4000000953674,
+        "total": 731.4000000953674,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 731.9000000953674,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 19.200000047683716,
+            "bvh": 37.299999952316284,
+            "trace": 674.4000000953674,
+            "total": 731.4000000953674,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 5,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.334463,
+        "trace": 517.861594
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 66.79999995231628,
+        "bvh": 92.80000019073486,
+        "trace": 900.900000333786,
+        "total": 1060.9000000953674,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1061.7000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 66.79999995231628,
+            "bvh": 92.80000019073486,
+            "trace": 900.900000333786,
+            "total": 1060.9000000953674,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 6,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 35.232399,
+        "trace": 514.517214
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 52.90000009536743,
+        "bvh": 92.90000009536743,
+        "trace": 905.2999997138977,
+        "total": 1051.9000000953674,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1052.5,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 52.90000009536743,
+            "bvh": 92.90000009536743,
+            "trace": 905.2999997138977,
+            "total": 1051.9000000953674,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 6,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.552746,
+        "trace": 429.298817
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 15.299999952316284,
+        "bvh": 36.700000047683716,
+        "trace": 681.2999999523163,
+        "total": 733.7999999523163,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 734.0999999046326,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 15.299999952316284,
+            "bvh": 36.700000047683716,
+            "trace": 681.2999999523163,
+            "total": 733.7999999523163,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 7,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 15.969527,
+        "trace": 429.154038
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 16.200000047683716,
+        "bvh": 37.19999980926514,
+        "trace": 680.3000001907349,
+        "total": 733.8999998569489,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 734.2999999523163,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 16.200000047683716,
+            "bvh": 37.19999980926514,
+            "trace": 680.3000001907349,
+            "total": 733.8999998569489,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 7,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 37.094291,
+        "trace": 522.995879
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 53.200000047683716,
+        "bvh": 92.79999995231628,
+        "trace": 911.5,
+        "total": 1058,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1058.7000000476837,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 53.200000047683716,
+            "bvh": 92.79999995231628,
+            "trace": 911.5,
+            "total": 1058,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 8,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 36.033817,
+        "trace": 521.261308
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0.10000014305114746,
+        "model": 76.5,
+        "bvh": 91.5,
+        "trace": 910.8999996185303,
+        "total": 1079.7000000476837,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1080.6999998092651,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0.10000014305114746,
+            "model": 76.5,
+            "bvh": 91.5,
+            "trace": 910.8999996185303,
+            "total": 1079.7000000476837,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    },
+    {
+      "group": "speed",
+      "index": 8,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.177246,
+        "trace": 419.963521
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 27.899999856948853,
+        "bvh": 37.10000014305115,
+        "trace": 698.0999999046326,
+        "total": 764.1999998092651,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 764.6000001430511,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 27.899999856948853,
+            "bvh": 37.10000014305115,
+            "trace": 698.0999999046326,
+            "total": 764.1999998092651,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 9,
+      "job": {
+        "scene": "glass",
+        "look": "strip",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 37584,
+        "bvh": 16.086963,
+        "trace": 426.177587
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 37584,
+        "boot": 0,
+        "model": 24.09999990463257,
+        "bvh": 40.90000009536743,
+        "trace": 698.7999999523163,
+        "total": 764.3999998569489,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 764.9000000953674,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 37584,
+            "boot": 0,
+            "model": 24.09999990463257,
+            "bvh": 40.90000009536743,
+            "trace": 698.7999999523163,
+            "total": 764.3999998569489,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896",
+      "webHash": "c7301d8abd211574dea474c7f81792404f39a5f5e5d9bdf45b8870059b559896"
+    },
+    {
+      "group": "speed",
+      "index": 9,
+      "job": {
+        "scene": "ruby",
+        "look": "macro",
+        "angle": 0,
+        "width": 288,
+        "spp": 4
+      },
+      "linux": {
+        "faces": 80716,
+        "bvh": 37.345552,
+        "trace": 543.725422
+      },
+      "wasm": {
+        "type": "done",
+        "faces": 80716,
+        "boot": 0,
+        "model": 55.5,
+        "bvh": 94.5,
+        "trace": 917.5000002384186,
+        "total": 1068.3000001907349,
+        "memory": 38273024,
+        "lanes": 1,
+        "wall": 1069.3000001907349,
+        "workers": [
+          {
+            "type": "done",
+            "faces": 80716,
+            "boot": 0,
+            "model": 55.5,
+            "bvh": 94.5,
+            "trace": 917.5000002384186,
+            "total": 1068.3000001907349,
+            "memory": 38273024
+          }
+        ]
+      },
+      "d": {
+        "peak": 0,
+        "pixels": 0,
+        "over": 0,
+        "mae": 0,
+        "psnr": null,
+        "identical": true
+      },
+      "nativeHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4",
+      "webHash": "ba0aab57381e9913530448d9d808753a4adf5d54b3ae96da911c9b676fef06e4"
+    }
+  ]
+}

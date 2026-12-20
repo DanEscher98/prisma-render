@@ -3,15 +3,16 @@
 [Back to Prisma](../README.md) · [First scene](scenes.md) · [Troubleshooting](testing.md)
 
 Choose the smallest toolchain for your task. The core does not need the Berry POP
-dependencies. The benchmark is separate from both.
+dependencies. The benchmarks are separate from both.
 
 | Task | Tools |
 | --- | --- |
 | Core and triangle | Git, GNU Make, C++20 compiler and standard library with `std::jthread` |
 | Berry POP PNGs | Core tools plus Node.js 24, pnpm 11, Python 3.9+ (standard library only) |
-| Interactive viewer | GNU Make, Node.js, pnpm, a local HTTP server and a WebGL 2 browser |
+| [Interactive viewer](viewer.md) | GNU Make, Node.js, pnpm, a local HTTP server and a WebGL 2 browser |
 | Browser automation | Viewer tools plus npm and Playwright Chromium; [isolated install](testing.md#viewer) |
-| Recalculate Néctar results | Python 3.9+ only |
+| [Lab 01 studies](../benchmarks/lab01/README.md) | C++20, Node.js 24; OpenMP for the water solver |
+| Recalculate archived results | Python 3.9+ only |
 | Rerun both timed pipelines | [Linux benchmark environment](../benchmarks/nectar/README.md) |
 
 The Linux reference run used GCC 15.2, Node.js 24.20, pnpm 11.25 and Python 3.12.
@@ -78,4 +79,4 @@ make check-demo
 ```
 
 The installation needs registry access. Afterward the renderer and viewer
-use local files. [Return to the render and viewer commands](../README.md#render-berry-pop).
+use local files. [Render Berry POP](berry-pop.md) or [open the 3D viewer](viewer.md).

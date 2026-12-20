@@ -1,0 +1,602 @@
+[
+  {
+    "mode": "turn",
+    "ms": 25160.490354988724,
+    "frames": [
+      {
+        "frame": 0,
+        "build": 1696.73,
+        "render": 904.567,
+        "sha256": "592b014c4c4b0fb3456433ba37044948e0826fc961c5b2cd03a7caae56bd2fbb"
+      },
+      {
+        "frame": 1,
+        "build": 40.7979,
+        "render": 914.045,
+        "sha256": "2dd8ca5716137b3d535aa0025fac71f8d8ae6a6ae3bcd65e40a8b3672cf09ce4"
+      },
+      {
+        "frame": 2,
+        "build": 41.8928,
+        "render": 916.328,
+        "sha256": "849ab6cd3763408dc3b77494f7741c1a62faaf6f584299f11865219e3939758a"
+      },
+      {
+        "frame": 3,
+        "build": 42.3946,
+        "render": 916.055,
+        "sha256": "524fd58e134dccb3461097818c283a0eb95a249795dea1e0f7903dad6380ee51"
+      },
+      {
+        "frame": 4,
+        "build": 42.3865,
+        "render": 919.447,
+        "sha256": "0cadf2586e75f542f4c87df30da6241c5ef6530a26679a2cf38e7beefed51c4b"
+      },
+      {
+        "frame": 5,
+        "build": 42.0352,
+        "render": 926.665,
+        "sha256": "79f7c9882c8757cdadc7d45a293a95df9896501fc6aa0d4e9808ee60a843921e"
+      },
+      {
+        "frame": 6,
+        "build": 42.401,
+        "render": 927.281,
+        "sha256": "de20cbe4982dd9a50e2a13e33839298ed7b49ca1717acc0ea10be16811766e6f"
+      },
+      {
+        "frame": 7,
+        "build": 42.5807,
+        "render": 927.767,
+        "sha256": "b20e1d3a1d7cdafe5cc7579be5d1519cb3b32adef2d5e0412a2c83872363b9e2"
+      },
+      {
+        "frame": 8,
+        "build": 42.3,
+        "render": 931.067,
+        "sha256": "4fa3446c168759ee1da213e4ec4ba71f05bf834da2dc0a1d03935fad196c5409"
+      },
+      {
+        "frame": 9,
+        "build": 42.4759,
+        "render": 936.263,
+        "sha256": "f90d2614e144c810cf4e7dd860839c8271a0b929593fa1173690e28b2cc0b4aa"
+      },
+      {
+        "frame": 10,
+        "build": 42.3109,
+        "render": 930.312,
+        "sha256": "38dc80316d2ed7ad993ac46d8858ad7ab8de30b176a9d48ca71e4c90b3cb0a34"
+      },
+      {
+        "frame": 11,
+        "build": 42.3342,
+        "render": 947.354,
+        "sha256": "6e173a3ce5a5642b32d3f7902bc3090c4583959ca4479bd6f66c4e03b84d3880"
+      },
+      {
+        "frame": 12,
+        "build": 42.5596,
+        "render": 935.934,
+        "sha256": "3f2c084a3c13a0acd735c62c2ad05e09e4e94609c3b3af7ed00371ad9c3a056e"
+      },
+      {
+        "frame": 13,
+        "build": 42.0417,
+        "render": 941.166,
+        "sha256": "ad07c4d05ce8b5fa8cf3bacc1abd15a6be0518b8915af60bc02d00393c17ee2a"
+      },
+      {
+        "frame": 14,
+        "build": 42.3948,
+        "render": 948.9,
+        "sha256": "cf24470cfb2172c250fd328fb23a88a996083fa7a7d5c68a9dde7426627dae67"
+      },
+      {
+        "frame": 15,
+        "build": 41.8509,
+        "render": 946.343,
+        "sha256": "f5c81954ca966739effd19092ca6206e587e8f6f66f71f81bee7243aef1692ab"
+      },
+      {
+        "frame": 16,
+        "build": 41.8534,
+        "render": 944.098,
+        "sha256": "1a3ee6ae9cb862c89462fbf758c81653fb475dc39ce34def351747a057f90723"
+      },
+      {
+        "frame": 17,
+        "build": 42.1999,
+        "render": 948.364,
+        "sha256": "6a0d513059fef64a8a8b41c649526d84f268ba0361f6aa3e0f2d1d4116dd63ec"
+      },
+      {
+        "frame": 18,
+        "build": 42.1887,
+        "render": 947.823,
+        "sha256": "c3a06302e93d39ad96d7616999f16ccbccd2892aa55c739efd10e810c5485981"
+      },
+      {
+        "frame": 19,
+        "build": 42.3505,
+        "render": 949.209,
+        "sha256": "2aad0a01e92c52d311a5499e3bca3d2fd7ad446dbd864ba3b56925a23e5de543"
+      },
+      {
+        "frame": 20,
+        "build": 42.6815,
+        "render": 955.918,
+        "sha256": "958e1cc59d2b074045e1040de9c9764486ac08662c4b7a2e97dfbb8c0ec5573c"
+      },
+      {
+        "frame": 21,
+        "build": 41.8041,
+        "render": 950.712,
+        "sha256": "a86cce907d4c2a7016438c748b91b1b57e04a6bda5ad71238a7d113de2794ff7"
+      },
+      {
+        "frame": 22,
+        "build": 42.2584,
+        "render": 945.621,
+        "sha256": "141056b90674a00243363538534a179b7c57db2d6e9e2406368a76cd162b7321"
+      },
+      {
+        "frame": 23,
+        "build": 42.5815,
+        "render": 961.06,
+        "sha256": "45ae386147f73922d76a8d033de33ff9e02d1c98bf7743b8aa286d3a2318f2d9"
+      }
+    ]
+  },
+  {
+    "mode": "rebuild",
+    "ms": 62024.10244895145,
+    "frames": [
+      {
+        "frame": 0,
+        "build": 1711.74,
+        "render": 903.848,
+        "sha256": "592b014c4c4b0fb3456433ba37044948e0826fc961c5b2cd03a7caae56bd2fbb"
+      },
+      {
+        "frame": 1,
+        "build": 1618.99,
+        "render": 913.819,
+        "sha256": "2dd8ca5716137b3d535aa0025fac71f8d8ae6a6ae3bcd65e40a8b3672cf09ce4"
+      },
+      {
+        "frame": 2,
+        "build": 1626.08,
+        "render": 917.751,
+        "sha256": "849ab6cd3763408dc3b77494f7741c1a62faaf6f584299f11865219e3939758a"
+      },
+      {
+        "frame": 3,
+        "build": 1635.75,
+        "render": 924.988,
+        "sha256": "524fd58e134dccb3461097818c283a0eb95a249795dea1e0f7903dad6380ee51"
+      },
+      {
+        "frame": 4,
+        "build": 1629.88,
+        "render": 923.296,
+        "sha256": "0cadf2586e75f542f4c87df30da6241c5ef6530a26679a2cf38e7beefed51c4b"
+      },
+      {
+        "frame": 5,
+        "build": 1635.7,
+        "render": 923.598,
+        "sha256": "79f7c9882c8757cdadc7d45a293a95df9896501fc6aa0d4e9808ee60a843921e"
+      },
+      {
+        "frame": 6,
+        "build": 1638.61,
+        "render": 933.21,
+        "sha256": "de20cbe4982dd9a50e2a13e33839298ed7b49ca1717acc0ea10be16811766e6f"
+      },
+      {
+        "frame": 7,
+        "build": 1637.67,
+        "render": 937.626,
+        "sha256": "b20e1d3a1d7cdafe5cc7579be5d1519cb3b32adef2d5e0412a2c83872363b9e2"
+      },
+      {
+        "frame": 8,
+        "build": 1626.68,
+        "render": 933.018,
+        "sha256": "4fa3446c168759ee1da213e4ec4ba71f05bf834da2dc0a1d03935fad196c5409"
+      },
+      {
+        "frame": 9,
+        "build": 1631.12,
+        "render": 941.873,
+        "sha256": "f90d2614e144c810cf4e7dd860839c8271a0b929593fa1173690e28b2cc0b4aa"
+      },
+      {
+        "frame": 10,
+        "build": 1673.63,
+        "render": 925.666,
+        "sha256": "38dc80316d2ed7ad993ac46d8858ad7ab8de30b176a9d48ca71e4c90b3cb0a34"
+      },
+      {
+        "frame": 11,
+        "build": 1637.37,
+        "render": 934.132,
+        "sha256": "6e173a3ce5a5642b32d3f7902bc3090c4583959ca4479bd6f66c4e03b84d3880"
+      },
+      {
+        "frame": 12,
+        "build": 1631.41,
+        "render": 935.888,
+        "sha256": "3f2c084a3c13a0acd735c62c2ad05e09e4e94609c3b3af7ed00371ad9c3a056e"
+      },
+      {
+        "frame": 13,
+        "build": 1632.06,
+        "render": 936.471,
+        "sha256": "ad07c4d05ce8b5fa8cf3bacc1abd15a6be0518b8915af60bc02d00393c17ee2a"
+      },
+      {
+        "frame": 14,
+        "build": 1635.67,
+        "render": 948.445,
+        "sha256": "cf24470cfb2172c250fd328fb23a88a996083fa7a7d5c68a9dde7426627dae67"
+      },
+      {
+        "frame": 15,
+        "build": 1626.22,
+        "render": 941.901,
+        "sha256": "f5c81954ca966739effd19092ca6206e587e8f6f66f71f81bee7243aef1692ab"
+      },
+      {
+        "frame": 16,
+        "build": 1628.02,
+        "render": 944.892,
+        "sha256": "1a3ee6ae9cb862c89462fbf758c81653fb475dc39ce34def351747a057f90723"
+      },
+      {
+        "frame": 17,
+        "build": 1628.91,
+        "render": 955.154,
+        "sha256": "6a0d513059fef64a8a8b41c649526d84f268ba0361f6aa3e0f2d1d4116dd63ec"
+      },
+      {
+        "frame": 18,
+        "build": 1651.69,
+        "render": 955.934,
+        "sha256": "c3a06302e93d39ad96d7616999f16ccbccd2892aa55c739efd10e810c5485981"
+      },
+      {
+        "frame": 19,
+        "build": 1659.39,
+        "render": 967.032,
+        "sha256": "2aad0a01e92c52d311a5499e3bca3d2fd7ad446dbd864ba3b56925a23e5de543"
+      },
+      {
+        "frame": 20,
+        "build": 1780.97,
+        "render": 960.648,
+        "sha256": "958e1cc59d2b074045e1040de9c9764486ac08662c4b7a2e97dfbb8c0ec5573c"
+      },
+      {
+        "frame": 21,
+        "build": 1637.74,
+        "render": 949.011,
+        "sha256": "a86cce907d4c2a7016438c748b91b1b57e04a6bda5ad71238a7d113de2794ff7"
+      },
+      {
+        "frame": 22,
+        "build": 1632.55,
+        "render": 945.396,
+        "sha256": "141056b90674a00243363538534a179b7c57db2d6e9e2406368a76cd162b7321"
+      },
+      {
+        "frame": 23,
+        "build": 1641.43,
+        "render": 959.469,
+        "sha256": "45ae386147f73922d76a8d033de33ff9e02d1c98bf7743b8aa286d3a2318f2d9"
+      }
+    ]
+  },
+  {
+    "mode": "rebuild",
+    "ms": 63366.63587298244,
+    "frames": [
+      {
+        "frame": 0,
+        "build": 1698.55,
+        "render": 918.609,
+        "sha256": "592b014c4c4b0fb3456433ba37044948e0826fc961c5b2cd03a7caae56bd2fbb"
+      },
+      {
+        "frame": 1,
+        "build": 1622.45,
+        "render": 926.171,
+        "sha256": "2dd8ca5716137b3d535aa0025fac71f8d8ae6a6ae3bcd65e40a8b3672cf09ce4"
+      },
+      {
+        "frame": 2,
+        "build": 1637.87,
+        "render": 919.79,
+        "sha256": "849ab6cd3763408dc3b77494f7741c1a62faaf6f584299f11865219e3939758a"
+      },
+      {
+        "frame": 3,
+        "build": 1631.93,
+        "render": 917.611,
+        "sha256": "524fd58e134dccb3461097818c283a0eb95a249795dea1e0f7903dad6380ee51"
+      },
+      {
+        "frame": 4,
+        "build": 1665.98,
+        "render": 928.824,
+        "sha256": "0cadf2586e75f542f4c87df30da6241c5ef6530a26679a2cf38e7beefed51c4b"
+      },
+      {
+        "frame": 5,
+        "build": 1648.83,
+        "render": 944.296,
+        "sha256": "79f7c9882c8757cdadc7d45a293a95df9896501fc6aa0d4e9808ee60a843921e"
+      },
+      {
+        "frame": 6,
+        "build": 1641.6,
+        "render": 934.739,
+        "sha256": "de20cbe4982dd9a50e2a13e33839298ed7b49ca1717acc0ea10be16811766e6f"
+      },
+      {
+        "frame": 7,
+        "build": 1642.07,
+        "render": 937.204,
+        "sha256": "b20e1d3a1d7cdafe5cc7579be5d1519cb3b32adef2d5e0412a2c83872363b9e2"
+      },
+      {
+        "frame": 8,
+        "build": 1680.32,
+        "render": 946.238,
+        "sha256": "4fa3446c168759ee1da213e4ec4ba71f05bf834da2dc0a1d03935fad196c5409"
+      },
+      {
+        "frame": 9,
+        "build": 1658.66,
+        "render": 937.108,
+        "sha256": "f90d2614e144c810cf4e7dd860839c8271a0b929593fa1173690e28b2cc0b4aa"
+      },
+      {
+        "frame": 10,
+        "build": 1650.21,
+        "render": 931.52,
+        "sha256": "38dc80316d2ed7ad993ac46d8858ad7ab8de30b176a9d48ca71e4c90b3cb0a34"
+      },
+      {
+        "frame": 11,
+        "build": 1646.35,
+        "render": 935.68,
+        "sha256": "6e173a3ce5a5642b32d3f7902bc3090c4583959ca4479bd6f66c4e03b84d3880"
+      },
+      {
+        "frame": 12,
+        "build": 1770.11,
+        "render": 934.803,
+        "sha256": "3f2c084a3c13a0acd735c62c2ad05e09e4e94609c3b3af7ed00371ad9c3a056e"
+      },
+      {
+        "frame": 13,
+        "build": 1639.76,
+        "render": 934.968,
+        "sha256": "ad07c4d05ce8b5fa8cf3bacc1abd15a6be0518b8915af60bc02d00393c17ee2a"
+      },
+      {
+        "frame": 14,
+        "build": 1644.38,
+        "render": 948.745,
+        "sha256": "cf24470cfb2172c250fd328fb23a88a996083fa7a7d5c68a9dde7426627dae67"
+      },
+      {
+        "frame": 15,
+        "build": 1651.8,
+        "render": 939.001,
+        "sha256": "f5c81954ca966739effd19092ca6206e587e8f6f66f71f81bee7243aef1692ab"
+      },
+      {
+        "frame": 16,
+        "build": 1650.56,
+        "render": 958.648,
+        "sha256": "1a3ee6ae9cb862c89462fbf758c81653fb475dc39ce34def351747a057f90723"
+      },
+      {
+        "frame": 17,
+        "build": 1668.96,
+        "render": 949.999,
+        "sha256": "6a0d513059fef64a8a8b41c649526d84f268ba0361f6aa3e0f2d1d4116dd63ec"
+      },
+      {
+        "frame": 18,
+        "build": 1789.36,
+        "render": 966.737,
+        "sha256": "c3a06302e93d39ad96d7616999f16ccbccd2892aa55c739efd10e810c5485981"
+      },
+      {
+        "frame": 19,
+        "build": 1665.36,
+        "render": 961.458,
+        "sha256": "2aad0a01e92c52d311a5499e3bca3d2fd7ad446dbd864ba3b56925a23e5de543"
+      },
+      {
+        "frame": 20,
+        "build": 1731.92,
+        "render": 1039.78,
+        "sha256": "958e1cc59d2b074045e1040de9c9764486ac08662c4b7a2e97dfbb8c0ec5573c"
+      },
+      {
+        "frame": 21,
+        "build": 1749.64,
+        "render": 1040.16,
+        "sha256": "a86cce907d4c2a7016438c748b91b1b57e04a6bda5ad71238a7d113de2794ff7"
+      },
+      {
+        "frame": 22,
+        "build": 1793.29,
+        "render": 1115.72,
+        "sha256": "141056b90674a00243363538534a179b7c57db2d6e9e2406368a76cd162b7321"
+      },
+      {
+        "frame": 23,
+        "build": 1822.96,
+        "render": 971.519,
+        "sha256": "45ae386147f73922d76a8d033de33ff9e02d1c98bf7743b8aa286d3a2318f2d9"
+      }
+    ]
+  },
+  {
+    "mode": "turn",
+    "ms": 25231.039121048525,
+    "frames": [
+      {
+        "frame": 0,
+        "build": 1712.02,
+        "render": 906.622,
+        "sha256": "592b014c4c4b0fb3456433ba37044948e0826fc961c5b2cd03a7caae56bd2fbb"
+      },
+      {
+        "frame": 1,
+        "build": 41.0752,
+        "render": 913.203,
+        "sha256": "2dd8ca5716137b3d535aa0025fac71f8d8ae6a6ae3bcd65e40a8b3672cf09ce4"
+      },
+      {
+        "frame": 2,
+        "build": 42.6405,
+        "render": 922.262,
+        "sha256": "849ab6cd3763408dc3b77494f7741c1a62faaf6f584299f11865219e3939758a"
+      },
+      {
+        "frame": 3,
+        "build": 42.4166,
+        "render": 919.746,
+        "sha256": "524fd58e134dccb3461097818c283a0eb95a249795dea1e0f7903dad6380ee51"
+      },
+      {
+        "frame": 4,
+        "build": 42.8771,
+        "render": 928.043,
+        "sha256": "0cadf2586e75f542f4c87df30da6241c5ef6530a26679a2cf38e7beefed51c4b"
+      },
+      {
+        "frame": 5,
+        "build": 42.0981,
+        "render": 936.799,
+        "sha256": "79f7c9882c8757cdadc7d45a293a95df9896501fc6aa0d4e9808ee60a843921e"
+      },
+      {
+        "frame": 6,
+        "build": 42.6493,
+        "render": 939.805,
+        "sha256": "de20cbe4982dd9a50e2a13e33839298ed7b49ca1717acc0ea10be16811766e6f"
+      },
+      {
+        "frame": 7,
+        "build": 42.145,
+        "render": 932.465,
+        "sha256": "b20e1d3a1d7cdafe5cc7579be5d1519cb3b32adef2d5e0412a2c83872363b9e2"
+      },
+      {
+        "frame": 8,
+        "build": 42.302,
+        "render": 933.043,
+        "sha256": "4fa3446c168759ee1da213e4ec4ba71f05bf834da2dc0a1d03935fad196c5409"
+      },
+      {
+        "frame": 9,
+        "build": 42.3743,
+        "render": 947.042,
+        "sha256": "f90d2614e144c810cf4e7dd860839c8271a0b929593fa1173690e28b2cc0b4aa"
+      },
+      {
+        "frame": 10,
+        "build": 41.8315,
+        "render": 930.211,
+        "sha256": "38dc80316d2ed7ad993ac46d8858ad7ab8de30b176a9d48ca71e4c90b3cb0a34"
+      },
+      {
+        "frame": 11,
+        "build": 42.1898,
+        "render": 932.26,
+        "sha256": "6e173a3ce5a5642b32d3f7902bc3090c4583959ca4479bd6f66c4e03b84d3880"
+      },
+      {
+        "frame": 12,
+        "build": 42.2318,
+        "render": 939.327,
+        "sha256": "3f2c084a3c13a0acd735c62c2ad05e09e4e94609c3b3af7ed00371ad9c3a056e"
+      },
+      {
+        "frame": 13,
+        "build": 42.0134,
+        "render": 936.989,
+        "sha256": "ad07c4d05ce8b5fa8cf3bacc1abd15a6be0518b8915af60bc02d00393c17ee2a"
+      },
+      {
+        "frame": 14,
+        "build": 41.9424,
+        "render": 946.993,
+        "sha256": "cf24470cfb2172c250fd328fb23a88a996083fa7a7d5c68a9dde7426627dae67"
+      },
+      {
+        "frame": 15,
+        "build": 42.3313,
+        "render": 947.807,
+        "sha256": "f5c81954ca966739effd19092ca6206e587e8f6f66f71f81bee7243aef1692ab"
+      },
+      {
+        "frame": 16,
+        "build": 44.7211,
+        "render": 941.422,
+        "sha256": "1a3ee6ae9cb862c89462fbf758c81653fb475dc39ce34def351747a057f90723"
+      },
+      {
+        "frame": 17,
+        "build": 42.3224,
+        "render": 947.874,
+        "sha256": "6a0d513059fef64a8a8b41c649526d84f268ba0361f6aa3e0f2d1d4116dd63ec"
+      },
+      {
+        "frame": 18,
+        "build": 41.9861,
+        "render": 948.312,
+        "sha256": "c3a06302e93d39ad96d7616999f16ccbccd2892aa55c739efd10e810c5485981"
+      },
+      {
+        "frame": 19,
+        "build": 42.7202,
+        "render": 948.822,
+        "sha256": "2aad0a01e92c52d311a5499e3bca3d2fd7ad446dbd864ba3b56925a23e5de543"
+      },
+      {
+        "frame": 20,
+        "build": 42.26,
+        "render": 960.115,
+        "sha256": "958e1cc59d2b074045e1040de9c9764486ac08662c4b7a2e97dfbb8c0ec5573c"
+      },
+      {
+        "frame": 21,
+        "build": 41.984,
+        "render": 951.842,
+        "sha256": "a86cce907d4c2a7016438c748b91b1b57e04a6bda5ad71238a7d113de2794ff7"
+      },
+      {
+        "frame": 22,
+        "build": 42.1294,
+        "render": 954.969,
+        "sha256": "141056b90674a00243363538534a179b7c57db2d6e9e2406368a76cd162b7321"
+      },
+      {
+        "frame": 23,
+        "build": 41.8425,
+        "render": 956.153,
+        "sha256": "45ae386147f73922d76a8d033de33ff9e02d1c98bf7743b8aa286d3a2318f2d9"
+      }
+    ]
+  }
+]

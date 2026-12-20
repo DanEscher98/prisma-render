@@ -59,12 +59,12 @@ through [mesh loading](../examples/berry-pop/geometry.hpp) and
 [scene setup](../examples/berry-pop/main.cpp). The temporary mesh files are
 local implementation details, not a general interchange format.
 
-## Reuse the viewer camera
+## Source map
 
-The optional [camera controller](../viewer/camera.mjs) does not require the
-C++ renderer. Call `attachCamera(canvas, draw, {width, height, panLimit})`
-on a focusable canvas with `touch-action: none`. The draw callback receives
-`(w, h, scale, x, y, yaw, pitch)`: CSS dimensions, scale, scene offsets and
-angles in radians. The controller smooths motion during drag (36 ms) and
-release (78 ms), honors reduced motion and stops scheduling frames at rest.
-Call `update()` when lighting changes and `dispose()` on unmount.
+| Task | Source |
+| --- | --- |
+| Follow a complete scene from mesh to image | [Berry POP](../examples/berry-pop/main.cpp) |
+| Understand vectors, optics and deterministic sampling | [math.hpp](../include/prisma/math.hpp) |
+| Build a bounding volume hierarchy (BVH) and trace rays | [mesh.hpp](../include/prisma/mesh.hpp) |
+| Change area lights, occlusion, reflections and gel transmission | [studio.hpp](../include/prisma/studio.hpp) |
+| Follow the orthographic camera, thread pool and PPM output | [render.hpp](../include/prisma/render.hpp) |
