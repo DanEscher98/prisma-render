@@ -110,3 +110,9 @@ build/test-openpbr: tests/openpbr.cpp $(HEADERS) | build
 check-openpbr: build/test-openpbr
 	python3 tests/check_openpbr.py
 # === /physical-transport ===
+
+# === webgpu-runtime ===
+.PHONY: check-webgpu-runtime
+check-webgpu-runtime:
+	python3 tests/check_webgpu_runtime.py
+# === /webgpu-runtime ===
