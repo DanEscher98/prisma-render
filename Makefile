@@ -80,3 +80,12 @@ build/test-contracts: tests/contracts.cpp $(HEADERS) | build
 check-contracts: build/test-contracts
 	./build/test-contracts
 	python3 tests/check_contracts.py
+
+# === physical-transport ===
+build/test-openpbr: tests/openpbr.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-openpbr
+check-openpbr: build/test-openpbr
+	python3 tests/check_openpbr.py
+# === /physical-transport ===
