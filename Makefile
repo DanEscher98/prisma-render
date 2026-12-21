@@ -80,3 +80,15 @@ build/test-contracts: tests/contracts.cpp $(HEADERS) | build
 check-contracts: build/test-contracts
 	./build/test-contracts
 	python3 tests/check_contracts.py
+
+# === film-reconstruction ===
+build/test-film: tests/film_reconstruct.cpp include/prisma/exr.hpp include/prisma/reconstruct.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/bench-temporal: benchmarks/film/temporal_bench.cpp include/prisma/reconstruct.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-film
+check-film: build/test-film build/bench-temporal
+	./build/test-film
+	python3 tests/check_film.py
