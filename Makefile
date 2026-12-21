@@ -92,3 +92,12 @@ build/bench-instancing: benchmarks/accel/instancing_bench.cpp $(HEADERS) | build
 check-accel: build/test-accel build/bench-instancing
 	./build/test-accel
 # === /scene-accel ===
+
+# === assets-gltf ===
+build/test-wire-scene: tests/wire_scene.cpp include/prisma/wire_scene.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-assets
+check-assets: build/test-wire-scene
+	python3 tests/check_assets_gltf.py
+# === /assets-gltf ===
