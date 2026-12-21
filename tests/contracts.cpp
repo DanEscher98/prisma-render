@@ -62,6 +62,31 @@ static void test_mat4_and_quat() {
     threw = true;
   }
   assert(threw);
+
+  // Instance::set_transform has strong exception safety on singular input.
+  Instance inst;
+  Mat4 valid = Mat4::from_trs({1.f, 2.f, 3.f}, q0, {1.f, 1.f, 1.f});
+  inst.set_transform(valid, false);
+  inst.dirty = 0;
+  const Mat4 saved_transform = inst.transform;
+  const Mat4 saved_prev = inst.prev_transform;
+  const Mat4 saved_inv = inst.inverse_transform;
+  const Mat4 saved_nm = inst.normal_matrix;
+  const Version saved_ver = inst.version;
+  const DirtyMask saved_dirty = inst.dirty;
+  threw = false;
+  try {
+    inst.set_transform(Mat4::from_trs({9.f, 9.f, 9.f}, q0, {0.f, 1.f, 1.f}), true);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(inst.transform == saved_transform);
+  assert(inst.prev_transform == saved_prev);
+  assert(inst.inverse_transform == saved_inv);
+  assert(inst.normal_matrix == saved_nm);
+  assert(inst.version == saved_ver);
+  assert(inst.dirty == saved_dirty);
 }
 
 static void test_instancing_and_dirty_mask() {
@@ -152,6 +177,14 @@ static void test_material_openpbr_legacy_bridge() {
   assert(approx(rt_glass.ior, 1.52f));
   assert(approx(rt_glass.color.x, glass.color.x));
 
+  // Opaque Studio dielectric preserves OpenPBR F0 = 0.04 (specular_ior = 1.5).
+  LegacyInk ceramic{{0.8f, 0.8f, 0.8f}, 0.f, 0.25f, 1.f, 0.f, 0.f, 0.f};
+  Material mc = Material::from_legacy(ceramic, 3, "ceramic");
+  assert(approx(mc.specular_ior, 1.5f));
+  assert(approx(mc.transmission_weight, 0.f));
+  LegacyInk rt_ceramic = mc.to_legacy();
+  assert(approx(rt_ceramic.ior, 1.f));
+
   // Opaque OpenPBR dielectric with specular_ior=1.5 stays opaque in legacy conversion.
   Material plastic;
   plastic.base_color = {0.2f, 0.4f, 0.8f};
@@ -198,6 +231,37 @@ static void test_camera_light_texture_animation_curves() {
   MorphTrack mt;
   mt.weights = {{0.f, 0.f}, {2.f, 1.f}};
   assert(approx(mt.sample(1.f), 0.5f));
+
+  // CubicSpline evaluates true Hermite curve (differs from linear when tangents are non-linear).
+  TransformTrack cubic_t;
+  cubic_t.interpolation = Interpolation::CubicSpline;
+  cubic_t.translations = {
+      {0.f, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {20.f, 0.f, 0.f}},
+      {1.f, {10.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {0.f, 0.f, 0.f}},
+  };
+  TransformTrack linear_t = cubic_t;
+  linear_t.interpolation = Interpolation::Linear;
+  float cub_x = cubic_t.sample_translation(0.25f).x;
+  float lin_x = linear_t.sample_translation(0.25f).x;
+  assert(approx(lin_x, 2.5f));
+  assert(std::abs(cub_x - lin_x) > 1.f);
+  // Analytical Hermite check at u=0.25, dt=1: h10*20 + h01*10 = 0.140625*20 + 0.15625*10 = 4.375.
+  assert(approx(cub_x, 4.375f, 1e-4f));
+
+  TransformTrack cubic_r;
+  cubic_r.interpolation = Interpolation::CubicSpline;
+  cubic_r.rotations = {
+      {0.f, {0.f, 0.f, 0.f, 1.f}, {0.f, 0.f, 0.f, 0.f}, {0.f, 2.f, 0.f, 0.f}},
+      {1.f, {0.f, std::sin(rad(45.f)), 0.f, std::cos(rad(45.f))}, {0.f, 0.f, 0.f, 0.f},
+       {0.f, 0.f, 0.f, 0.f}},
+  };
+  Quat cq = cubic_r.sample_rotation(0.25f);
+  assert(approx(dot(cq, cq), 1.f, 1e-4f));
+
+  MorphTrack cubic_m;
+  cubic_m.interpolation = Interpolation::CubicSpline;
+  cubic_m.weights = {{0.f, 0.f, 0.f, 2.f}, {1.f, 1.f, 0.f, 0.f}};
+  assert(std::abs(cubic_m.sample(0.25f) - 0.25f) > 0.1f);
 
   CurveSet cs;
   cs.control_points = {{0.f, 0.f, 0.f}, {0.f, 1.f, 0.f}};
@@ -250,7 +314,7 @@ static void test_film_and_aovs() {
   bad_cfg.adaptive_threshold = 0.05f;
   assert(!bad_cfg.validate());
 
-  // Non-finite radiance throws.
+  // Non-finite radiance throws without mutating pixel state.
   bool threw = false;
   try {
     AovSample bad;
@@ -260,6 +324,40 @@ static void test_film_and_aovs() {
     threw = true;
   }
   assert(threw);
+  assert(film.sample_count(0) == 0);
+
+  // Non-finite non-beauty AOV (depth = NaN) leaves pixel and sample_count intact.
+  const uint32_t prev_count = film.sample_count(idx);
+  const V prev_beauty = film.beauty(idx);
+  const float prev_depth = film.depth(idx);
+  threw = false;
+  try {
+    AovSample bad_depth = s1;
+    bad_depth.beauty = {999.f, 999.f, 999.f};
+    bad_depth.depth = std::numeric_limits<float>::quiet_NaN();
+    film.add_sample(1, 2, bad_depth);
+  } catch (const std::runtime_error &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(film.sample_count(idx) == prev_count);
+  assert(approx(film.beauty(idx).x, prev_beauty.x));
+  assert(approx(film.depth(idx), prev_depth));
+
+  // InstanceId-only Film keeps the first deterministic non-zero sample.
+  FilmConfig id_cfg;
+  id_cfg.width = 2;
+  id_cfg.height = 2;
+  id_cfg.aovs = aovBit(Aov::InstanceId);
+  Film id_film(id_cfg);
+  AovSample id_s1;
+  id_s1.instance_id = 42u;
+  AovSample id_s2;
+  id_s2.instance_id = 99u;
+  id_film.add_sample(0, 0, id_s1);
+  id_film.add_sample(0, 0, id_s2);
+  assert(id_film.instance_id(0) == 42u);
+  assert(id_film.sample_count(0) == 2u);
 }
 
 static void test_gpu_abi_packing() {
@@ -279,10 +377,12 @@ static void test_gpu_abi_packing() {
   m.thin_film_weight = 0.7f;
   m.thin_film_thickness_nm = 420.f;
   m.transmission_priority = -2;
+  m.normal_scale = 0.35f;
   auto gm = abi::pack_material(m);
   assert(approx(gm.sheen_thin_film[1], 0.7f));
   assert(approx(gm.sheen_thin_film[2], 420.f));
   assert(std::bit_cast<int32_t>(gm.tex_ids_1[3]) == -2);
+  assert(approx(gm.surface_scales[0], 0.35f));
 
   Light l;
   l.id = 4;

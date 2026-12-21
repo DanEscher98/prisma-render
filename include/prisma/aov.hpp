@@ -128,10 +128,10 @@ class Film {
     depth_.assign(has(Aov::Depth) ? n : 0, 0.f);
     motion_.assign(has(Aov::MotionVector) ? n : 0, Vec2f{});
     instance_id_.assign(has(Aov::InstanceId) ? n : 0, 0u);
-    // Track per-pixel sample count whenever any averaged AOV is active.
+    // Track per-pixel sample count whenever any AOV needs averaging or first-hit tracking.
     const bool need_counts = has(Aov::SampleCount) || has(Aov::Beauty) || has(Aov::Albedo) ||
                              has(Aov::ShadingNormal) || has(Aov::GeoNormal) || has(Aov::Depth) ||
-                             has(Aov::MotionVector) || has(Aov::Variance);
+                             has(Aov::MotionVector) || has(Aov::InstanceId) || has(Aov::Variance);
     sample_count_.assign(need_counts ? n : 0, 0u);
     luma_mean_.assign(has(Aov::Variance) ? n : 0, 0.f);
     luma_m2_.assign(has(Aov::Variance) ? n : 0, 0.f);
@@ -161,10 +161,22 @@ public:
 
   void add_sample(size_t index, const AovSample &s) {
     check_index(index);
-    V b = s.beauty;
-    if (!finite(b))
+    // Validate every enabled channel before mutating sample_count_ or any pixel buffer.
+    if (!finite(s.beauty))
       throw std::runtime_error("non-finite beauty sample");
-    b = config_.clamp_sample(b);
+    if (has(Aov::Albedo) && !finite(s.albedo))
+      throw std::runtime_error("non-finite albedo sample");
+    if (has(Aov::ShadingNormal) && !finite(s.shading_normal))
+      throw std::runtime_error("non-finite shading normal sample");
+    if (has(Aov::GeoNormal) && !finite(s.geo_normal))
+      throw std::runtime_error("non-finite geometric normal sample");
+    if (has(Aov::Depth) && !std::isfinite(s.depth))
+      throw std::runtime_error("non-finite depth sample");
+    if (has(Aov::MotionVector) &&
+        (!std::isfinite(s.motion_vector.x) || !std::isfinite(s.motion_vector.y)))
+      throw std::runtime_error("non-finite motion vector sample");
+
+    const V b = config_.clamp_sample(s.beauty);
 
     uint32_t prev_n = 0;
     uint32_t next_n = 1;
@@ -176,30 +188,15 @@ public:
 
     if (has(Aov::Beauty))
       beauty_[index] += b;
-
-    if (has(Aov::Albedo)) {
-      if (!finite(s.albedo))
-        throw std::runtime_error("non-finite albedo sample");
+    if (has(Aov::Albedo))
       albedo_[index] += s.albedo;
-    }
-    if (has(Aov::ShadingNormal)) {
-      if (!finite(s.shading_normal))
-        throw std::runtime_error("non-finite shading normal sample");
+    if (has(Aov::ShadingNormal))
       shading_normal_[index] += s.shading_normal;
-    }
-    if (has(Aov::GeoNormal)) {
-      if (!finite(s.geo_normal))
-        throw std::runtime_error("non-finite geometric normal sample");
+    if (has(Aov::GeoNormal))
       geo_normal_[index] += s.geo_normal;
-    }
-    if (has(Aov::Depth)) {
-      if (!std::isfinite(s.depth))
-        throw std::runtime_error("non-finite depth sample");
+    if (has(Aov::Depth))
       depth_[index] += s.depth;
-    }
     if (has(Aov::MotionVector)) {
-      if (!std::isfinite(s.motion_vector.x) || !std::isfinite(s.motion_vector.y))
-        throw std::runtime_error("non-finite motion vector sample");
       motion_[index].x += s.motion_vector.x;
       motion_[index].y += s.motion_vector.y;
     }

@@ -29,7 +29,7 @@ HEADERS = [
 ]
 EXPECTED_ABI_STRUCTS = {
     "GpuInstance": 6,
-    "GpuMaterial": 12,
+    "GpuMaterial": 13,
     "GpuLight": 5,
     "GpuCamera": 7,
     "GpuFilmHeader": 4,
@@ -92,12 +92,13 @@ def check_wire_roundtrip() -> None:
         assert wire.unpack_u32s(frames[2].payload) == (0, 1, 2)
 
         assert frames[3].opcode == wire.Opcode.MATERIAL_BATCH
-        assert len(frames[3].payload) == 192
+        assert len(frames[3].payload) == 208
         base_r, base_g, base_b, _ = struct.unpack_from("<4f", frames[3].payload, 0)
         assert (base_r, base_g, base_b) == (0.25, 0.5, 0.75)
         thin_film_w = struct.unpack_from("<f", frames[3].payload, 80 + 4)[0]
         trans_prio = struct.unpack_from("<i", frames[3].payload, 176 + 12)[0]
-        assert thin_film_w == 0.5 and trans_prio == 3
+        normal_scale = struct.unpack_from("<f", frames[3].payload, 192)[0]
+        assert thin_film_w == 0.5 and trans_prio == 3 and normal_scale == 1.0
 
         # Python -> C++ round-trip
         with py_out.open("wb") as fh:

@@ -26,7 +26,7 @@ struct GpuInstance {
   flags: vec4u,            // offset 272: (visible, skeleton_id, blas_index, reserved)
 }
 
-// 192 bytes (12 x 16)
+// 208 bytes (13 x 16)
 struct GpuMaterial {
   base_color_weight: vec4f,  // offset 0:   (base_color.rgb, base_weight)
   spec_params: vec4f,        // offset 16:  (metalness, specular_roughness, specular_ior, specular_anisotropy)
@@ -40,6 +40,7 @@ struct GpuMaterial {
   emission_color_lum: vec4f, // offset 144: (emission_color.rgb, emission_luminance)
   tex_ids_0: vec4u,          // offset 160: (base_color_tex, roughness_tex, normal_tex, height_tex)
   tex_ids_1: vec4u,          // offset 176: (metallic_tex, emission_tex, opacity_tex, bitcast<u32>(transmission_priority))
+  surface_scales: vec4f,     // offset 192: (normal_scale, reserved, reserved, reserved)
 }
 
 // 80 bytes (5 x 16)

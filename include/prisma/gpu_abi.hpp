@@ -25,7 +25,7 @@ struct alignas(16) GpuInstance {
   uint32_t flags[4];        // offset 272: {visible, skeleton_id, blas_index, reserved}
 };
 
-// 192 bytes (12 x 16)
+// 208 bytes (13 x 16)
 struct alignas(16) GpuMaterial {
   float base_color_weight[4];  // offset 0:   {base_color.rgb, base_weight}
   float spec_params[4];        // offset 16:  {metalness, specular_roughness, specular_ior, specular_anisotropy}
@@ -39,6 +39,7 @@ struct alignas(16) GpuMaterial {
   float emission_color_lum[4]; // offset 144: {emission_color.rgb, emission_luminance}
   uint32_t tex_ids_0[4];       // offset 160: {base_color_tex, roughness_tex, normal_tex, height_tex}
   uint32_t tex_ids_1[4];       // offset 176: {metallic_tex, emission_tex, opacity_tex, bit_cast<u32>(transmission_priority)}
+  float surface_scales[4];     // offset 192: {normal_scale, reserved, reserved, reserved}
 };
 
 // 80 bytes (5 x 16)
@@ -94,7 +95,7 @@ struct alignas(16) GpuBvhNode {
   static_assert(alignof(Type) == 16, #Type " must be 16-byte aligned")
 
 PRISMA_ABI_CHECK(GpuInstance, 288);
-PRISMA_ABI_CHECK(GpuMaterial, 192);
+PRISMA_ABI_CHECK(GpuMaterial, 208);
 PRISMA_ABI_CHECK(GpuLight, 80);
 PRISMA_ABI_CHECK(GpuCamera, 112);
 PRISMA_ABI_CHECK(GpuFilmHeader, 64);
@@ -122,6 +123,7 @@ static_assert(offsetof(GpuMaterial, sss_color_disp) == 128);
 static_assert(offsetof(GpuMaterial, emission_color_lum) == 144);
 static_assert(offsetof(GpuMaterial, tex_ids_0) == 160);
 static_assert(offsetof(GpuMaterial, tex_ids_1) == 176);
+static_assert(offsetof(GpuMaterial, surface_scales) == 192);
 
 static_assert(offsetof(GpuLight, position_gain) == 0);
 static_assert(offsetof(GpuLight, direction_rot) == 16);
@@ -234,6 +236,11 @@ inline GpuMaterial pack_material(const scene::Material &m) {
   out.tex_ids_1[1] = m.emission_tex;
   out.tex_ids_1[2] = m.opacity_tex;
   out.tex_ids_1[3] = std::bit_cast<uint32_t>(m.transmission_priority);
+
+  out.surface_scales[0] = m.normal_scale;
+  out.surface_scales[1] = 0.f;
+  out.surface_scales[2] = 0.f;
+  out.surface_scales[3] = 0.f;
   return out;
 }
 

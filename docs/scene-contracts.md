@@ -112,9 +112,9 @@ strictly 16-byte `vec4`/`mat4x4` rows in `examples/compute/scene_abi.wgsl`:
 
 - `GpuInstance`: 288 bytes (`transform`, `inv_transform`, `normal_matrix`,
   `prev_transform` at 0/64/128/192; `ids` at 256; `flags` at 272).
-- `GpuMaterial`: 192 bytes (10 `vec4f` OpenPBR/emission/grain/displacement rows
+- `GpuMaterial`: 208 bytes (10 `vec4f` OpenPBR/emission/grain/displacement rows
   at 0..144; `tex_ids_0` at 160; `tex_ids_1` at 176 with `transmission_priority`
-  bitcast into `.w`).
+  bitcast into `.w`; `surface_scales` at 192 with `normal_scale` in `.x`).
 - `GpuLight`: 80 bytes (`position_gain` 0, `direction_rot` 16, `up_size_x` 32,
   `radiance_size_y` 48, `meta` 64).
 - `GpuCamera`: 112 bytes (`eye_fov` 0, `target_focal` 16, `up_fstop` 32,

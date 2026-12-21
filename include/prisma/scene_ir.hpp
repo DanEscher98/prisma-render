@@ -335,14 +335,17 @@ struct Instance {
   DirtyMask dirty = dirtyBit(DirtyFlag::Transform);
 
   void set_transform(const Mat4 &world, bool capture_prev = true) {
+    // Compute derived matrices before mutating any member (strong exception safety).
+    Mat4 inv = world.inverse();
+    Mat4 nm = inv.transpose();
+    nm.at(0, 3) = nm.at(1, 3) = nm.at(2, 3) = 0.f;
+    nm.at(3, 0) = nm.at(3, 1) = nm.at(3, 2) = 0.f;
+    nm.at(3, 3) = 1.f;
     if (capture_prev)
       prev_transform = transform;
     transform = world;
-    inverse_transform = world.inverse();
-    normal_matrix = inverse_transform.transpose();
-    normal_matrix.at(0, 3) = normal_matrix.at(1, 3) = normal_matrix.at(2, 3) = 0.f;
-    normal_matrix.at(3, 0) = normal_matrix.at(3, 1) = normal_matrix.at(3, 2) = 0.f;
-    normal_matrix.at(3, 3) = 1.f;
+    inverse_transform = inv;
+    normal_matrix = nm;
     dirty |= dirtyBit(DirtyFlag::Transform);
     ++version;
   }
@@ -444,7 +447,8 @@ struct Material {
     m.base_weight = 1.f;
     m.metalness = ink.metal;
     m.specular_roughness = ink.rough;
-    m.specular_ior = ink.ior;
+    // Opaque Studio materials use F0 = 0.04 (OpenPBR dielectric IOR 1.5).
+    m.specular_ior = ink.ior > 1.f ? ink.ior : 1.5f;
     m.specular_anisotropy = ink.anisotropy;
     m.coat_weight = ink.coat;
     m.legacy_grain = ink.grain;
@@ -598,19 +602,48 @@ enum class Interpolation : uint8_t { Step = 0, Linear = 1, CubicSpline = 2 };
 struct KeyframeVec3 {
   float time = 0.f;
   V value{};
+  V in_tangent{};
+  V out_tangent{};
 };
 
 struct KeyframeQuat {
   float time = 0.f;
   Quat value{};
+  Quat in_tangent{0.f, 0.f, 0.f, 0.f};
+  Quat out_tangent{0.f, 0.f, 0.f, 0.f};
 };
 
 struct KeyframeScalar {
   float time = 0.f;
   float value = 0.f;
+  float in_tangent = 0.f;
+  float out_tangent = 0.f;
 };
 
 namespace detail {
+inline float hermite_scalar(float p0, float m0, float p1, float m1, float u, float dt) {
+  const float u2 = u * u;
+  const float u3 = u2 * u;
+  const float h00 = 2.f * u3 - 3.f * u2 + 1.f;
+  const float h10 = u3 - 2.f * u2 + u;
+  const float h01 = -2.f * u3 + 3.f * u2;
+  const float h11 = u3 - u2;
+  return h00 * p0 + h10 * (dt * m0) + h01 * p1 + h11 * (dt * m1);
+}
+
+inline V hermite_vec3(V p0, V m0, V p1, V m1, float u, float dt) {
+  return {hermite_scalar(p0.x, m0.x, p1.x, m1.x, u, dt),
+          hermite_scalar(p0.y, m0.y, p1.y, m1.y, u, dt),
+          hermite_scalar(p0.z, m0.z, p1.z, m1.z, u, dt)};
+}
+
+inline Quat hermite_quat(Quat p0, Quat m0, Quat p1, Quat m1, float u, float dt) {
+  return normalize({hermite_scalar(p0.x, m0.x, p1.x, m1.x, u, dt),
+                    hermite_scalar(p0.y, m0.y, p1.y, m1.y, u, dt),
+                    hermite_scalar(p0.z, m0.z, p1.z, m1.z, u, dt),
+                    hermite_scalar(p0.w, m0.w, p1.w, m1.w, u, dt)});
+}
+
 template <class Key, class Fn>
 inline auto sample_track(const std::vector<Key> &keys, float t, auto fallback, Fn interp) {
   if (keys.empty())
@@ -625,7 +658,7 @@ inline auto sample_track(const std::vector<Key> &keys, float t, auto fallback, F
   const Key &b = *it;
   float span = b.time - a.time;
   float u = span > 1e-8f ? std::clamp((t - a.time) / span, 0.f, 1.f) : 0.f;
-  return interp(a.value, b.value, u);
+  return interp(a, b, u, span);
 }
 } // namespace detail
 
@@ -639,21 +672,42 @@ struct TransformTrack {
   std::vector<KeyframeVec3> scales;
 
   V sample_translation(float t, V fallback = {}) const {
-    return detail::sample_track(translations, t, fallback, [this](V a, V b, float u) {
-      return interpolation == Interpolation::Step ? a : mix(a, b, u);
-    });
+    return detail::sample_track(translations, t, fallback,
+                                [this](const KeyframeVec3 &a, const KeyframeVec3 &b, float u,
+                                       float dt) {
+                                  if (interpolation == Interpolation::Step)
+                                    return a.value;
+                                  if (interpolation == Interpolation::CubicSpline)
+                                    return detail::hermite_vec3(a.value, a.out_tangent, b.value,
+                                                                b.in_tangent, u, dt);
+                                  return mix(a.value, b.value, u);
+                                });
   }
 
   Quat sample_rotation(float t, Quat fallback = {}) const {
-    return detail::sample_track(rotations, t, fallback, [this](Quat a, Quat b, float u) {
-      return interpolation == Interpolation::Step ? normalize(a) : slerp(a, b, u);
-    });
+    return detail::sample_track(rotations, t, fallback,
+                                [this](const KeyframeQuat &a, const KeyframeQuat &b, float u,
+                                       float dt) {
+                                  if (interpolation == Interpolation::Step)
+                                    return normalize(a.value);
+                                  if (interpolation == Interpolation::CubicSpline)
+                                    return detail::hermite_quat(a.value, a.out_tangent, b.value,
+                                                                b.in_tangent, u, dt);
+                                  return slerp(a.value, b.value, u);
+                                });
   }
 
   V sample_scale(float t, V fallback = V(1.f)) const {
-    return detail::sample_track(scales, t, fallback, [this](V a, V b, float u) {
-      return interpolation == Interpolation::Step ? a : mix(a, b, u);
-    });
+    return detail::sample_track(scales, t, fallback,
+                                [this](const KeyframeVec3 &a, const KeyframeVec3 &b, float u,
+                                       float dt) {
+                                  if (interpolation == Interpolation::Step)
+                                    return a.value;
+                                  if (interpolation == Interpolation::CubicSpline)
+                                    return detail::hermite_vec3(a.value, a.out_tangent, b.value,
+                                                                b.in_tangent, u, dt);
+                                  return mix(a.value, b.value, u);
+                                });
   }
 };
 
@@ -664,9 +718,16 @@ struct MorphTrack {
   std::vector<KeyframeScalar> weights;
 
   float sample(float t, float fallback = 0.f) const {
-    return detail::sample_track(weights, t, fallback, [this](float a, float b, float u) {
-      return interpolation == Interpolation::Step ? a : (a + (b - a) * u);
-    });
+    return detail::sample_track(weights, t, fallback,
+                                [this](const KeyframeScalar &a, const KeyframeScalar &b, float u,
+                                       float dt) {
+                                  if (interpolation == Interpolation::Step)
+                                    return a.value;
+                                  if (interpolation == Interpolation::CubicSpline)
+                                    return detail::hermite_scalar(a.value, a.out_tangent, b.value,
+                                                                  b.in_tangent, u, dt);
+                                  return a.value + (b.value - a.value) * u;
+                                });
   }
 };
 
