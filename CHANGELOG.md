@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-21 · License Prisma under [Apache 2.0](LICENSE) and credit the [bundled third-party assets](THIRD_PARTY.md).
+
 - 2026-12-21 · C++ library and examples: add [Prisma Portrait](docs/portrait.md): optional C++20 profiles, reference projection, skin finish, guided ribbon hair and coverage diagnostics. The synthetic Mira example includes CPU checks and a matched benchmark.
 
 - Add opt-in Studio CPU path tracing via `--photo` and JSONL: sampled area lights and HDR panoramas, indirect illumination, GGX shading, local texture maps, vertex displacement, thin-lens focus and optional guided filtering. Keep Fast as the default.
