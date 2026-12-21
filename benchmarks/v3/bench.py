@@ -34,6 +34,7 @@ def main():
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--reference", type=int, default=3, help="passes of 256 spp")
     parser.add_argument("--shots", default=",".join(SHOTS))
+    parser.add_argument("--rows", help="comma-separated setting names; default all")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     w = args.width
@@ -71,6 +72,8 @@ def main():
         reference = film(total / args.reference)
         for name, spp, options in ROWS:
             if (name == "before" and not args.before) or ("oidn" in options and not neural):
+                continue
+            if args.rows and name not in args.rows.split(","):
                 continue
             worker = "before" if name == "before" else "new"
             path = args.out / f"{shot}-{name.replace(' ', '-')}.ppm"

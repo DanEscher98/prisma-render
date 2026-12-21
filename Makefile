@@ -57,7 +57,7 @@ build/test-geometry: tests/geometry.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
 build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp) $(HEADERS) | build
-	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@ -ldl
 
 .PHONY: check-studio
 check-studio: build/test-geometry build/studio
@@ -197,10 +197,10 @@ check-device:
 tuned: | build
 	rm -f build/tuned.gcda
 	$(CXX) $(CXXFLAGS) -fprofile-generate -fprofile-update=atomic -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
-	$(CXX) -fprofile-generate -pthread build/tuned.o -o build/studio-train
+	$(CXX) -fprofile-generate -pthread build/tuned.o -o build/studio-train -ldl
 	python3 benchmarks/v3/train.py build/studio-train
 	$(CXX) $(CXXFLAGS) -fprofile-use -fprofile-partial-training -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
-	$(CXX) -pthread build/tuned.o -o build/studio
+	$(CXX) -pthread build/tuned.o -o build/studio -ldl
 # === /tuned ===
 
 # === embree ===

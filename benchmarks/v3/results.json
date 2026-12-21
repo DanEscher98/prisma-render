@@ -1,0 +1,22 @@
+[
+ {"shot": "morning", "name": "before", "spp": 128, "psnr_db": 37.36, "seconds": 16.081},
+ {"shot": "morning", "name": "same settings", "spp": 128, "psnr_db": 37.36, "seconds": 9.658},
+ {"shot": "morning", "name": "detail", "spp": 128, "psnr_db": 37.49, "seconds": 10.054},
+ {"shot": "morning", "name": "blue+oidn 4", "spp": 4, "psnr_db": 32.39, "seconds": 1.04},
+ {"shot": "morning", "name": "blue+oidn 8", "spp": 8, "psnr_db": 34.02, "seconds": 1.231},
+ {"shot": "morning", "name": "blue+oidn 12", "spp": 12, "psnr_db": 34.87, "seconds": 1.621},
+ {"shot": "morning", "name": "blue+oidn 16", "spp": 16, "psnr_db": 35.5, "seconds": 1.945},
+ {"shot": "morning", "name": "blue+oidn 32", "spp": 32, "psnr_db": 36.75, "seconds": 3.375},
+ {"shot": "morning", "name": "blue+oidn 64", "spp": 64, "psnr_db": 37.96, "seconds": 6.557},
+ {"shot": "morning", "name": "adaptive+oidn", "spp": 256, "psnr_db": 38.35, "seconds": 11.622},
+ {"shot": "studio", "name": "before", "spp": 128, "psnr_db": 36.99, "seconds": 29.215},
+ {"shot": "studio", "name": "same settings", "spp": 128, "psnr_db": 36.99, "seconds": 17.955},
+ {"shot": "studio", "name": "detail", "spp": 128, "psnr_db": 37.18, "seconds": 17.766},
+ {"shot": "studio", "name": "blue+oidn 4", "spp": 4, "psnr_db": 32.25, "seconds": 1.314},
+ {"shot": "studio", "name": "blue+oidn 8", "spp": 8, "psnr_db": 33.64, "seconds": 1.895},
+ {"shot": "studio", "name": "blue+oidn 12", "spp": 12, "psnr_db": 34.4, "seconds": 2.428},
+ {"shot": "studio", "name": "blue+oidn 16", "spp": 16, "psnr_db": 35.01, "seconds": 2.884},
+ {"shot": "studio", "name": "blue+oidn 32", "spp": 32, "psnr_db": 36.25, "seconds": 5.672},
+ {"shot": "studio", "name": "blue+oidn 64", "spp": 64, "psnr_db": 37.43, "seconds": 16.908},
+ {"shot": "studio", "name": "adaptive+oidn", "spp": 256, "psnr_db": 37.92, "seconds": 15.301}
+]
