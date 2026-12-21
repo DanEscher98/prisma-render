@@ -6,18 +6,24 @@ three [Espresso V2](../espresso/photo/README.md) shots.
 ## Same pixels, less time
 
 The eight-wide BVH, shadow rays before BSDF evaluation and an AVX2 noise field
-change no pixel. Frames were 256 × 256 at 16 samples on four threads; each
-figure is a median of three alternating runs. All images were byte-identical.
+change no pixel. When rounding leaves a hit in doubt (surfaces that coincide, or
+a ray that grazes a triangle edge), the original binary tree settles that ray.
+
+Speed-up over the previous revision on an EPYC 7413 with GCC 13.3: 256 × 256,
+four threads, 16 samples in Photoreal and 64 in Fast. Medians of five
+alternating runs. Fast and Photoreal were byte-identical on the three shots at
+256, 384, 640 and 900 pixels.
 
 | Build | morning | studio | macro |
 | :--- | ---: | ---: | ---: |
-| AVX2, EPYC 7413, GCC 13.3 | 1.42× | 1.36× | 1.63× |
-| AVX2, EPYC Milan VM, GCC 15.2 | 1.26× | 1.37× | 1.71× |
-| Same VM, `make tuned` | 1.37× | 1.43× | 2.27× |
+| Photoreal | 1.38× | 1.26× | 1.48× |
+| Photoreal, `make tuned` | 1.47× | 1.33× | 1.66× |
+| Fast | 1.44× | 1.59× | 1.53× |
+| Fast, `make tuned` | 1.42× | 1.55× | 1.48× |
 
-The SSE2 build (`make ARCH=`) gained 1.17× to 1.33× from the wide tree alone at
-192 × 192. The arm64 path returns the same hits under QEMU; it has **not** been
-timed on real arm64 hardware.
+The arm64 path returned the same hits as brute force under QEMU before the rule
+for doubtful hits was added; it has **not** been timed on real arm64 hardware.
+The two tables below also predate that rule.
 
 ## Quality for a time budget
 
