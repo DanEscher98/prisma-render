@@ -129,3 +129,9 @@ check-film: build/test-film build/bench-temporal
 	./build/test-film
 	python3 tests/check_film.py
 # === /film-reconstruction ===
+
+# === studio-interactive ===
+.PHONY: check-editor
+check-editor: build/studio
+	python3 tests/check_editor.py
+# === /studio-interactive ===
