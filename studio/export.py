@@ -9,7 +9,7 @@ import zlib
 from model import fields, rotate, times, plus, require, parse, LIMIT
 
 
-def png(size, rgb):
+def png(size, rgb, height=None):
     def chunk(tag, body):
         return (
             struct.pack(">I", len(body))
@@ -23,7 +23,7 @@ def png(size, rgb):
     )
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, height or size, 8, 2, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(rows, 3))
         + chunk(b"IEND", b"")
     )
@@ -118,7 +118,7 @@ def unpack(blob):
     return n, f, bounds, memoryview(blob)[32:]
 
 
-def glb(model, mesh):
+def glb(model, mesh, bake=None):
     buf = bytearray()
     views = []
     accessors = []
@@ -184,6 +184,8 @@ def glb(model, mesh):
         extensions.update(mat.get("extensions", {}))
         materials.append(mat)
     slots = {key: i for i, key in enumerate(model.materials)}
+    if bake:
+        bake.prepare(materials)
     shapes = {}
     variants = {}
     brushed = {p.shape for p in model.objects if model.materials[p.material][-1]}
@@ -195,6 +197,14 @@ def glb(model, mesh):
         return [*(c / length for c in v), 1]
 
     for i, part in enumerate(model.objects):
+        if bake and part.material in bake.parts:
+            key = (part.shape, part.material)
+            if key not in variants:
+                variants[key] = len(meshes)
+                prim = bake.primitive(part, mesh(i), accessor)
+                prim["material"] = slots[part.material]
+                meshes.append(dict(name=part.name, primitives=[prim]))
+            continue
         if part.shape not in shapes:
             n, f, bounds, data = unpack(mesh(i))
             pos = accessor(
@@ -265,6 +275,8 @@ def glb(model, mesh):
         bufferViews=views,
         accessors=accessors,
     )
+    if bake:
+        bake.embed(doc, buf)
     if tracks:
         doc["animations"] = [dict(name="Motion", channels=tracks, samplers=samplers)]
     if extensions:

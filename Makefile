@@ -73,6 +73,10 @@ check-photo: build/test-photo build/studio
 	./build/test-photo
 	python3 tests/check_photo.py
 
+.PHONY: check-portable
+check-portable: build/studio
+	python3 tests/check_portable.py
+
 .PHONY: check-portrait benchmark-portrait
 build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp studio/scene.hpp studio/textures.hpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
