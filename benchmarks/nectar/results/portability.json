@@ -1,0 +1,144 @@
+{
+  "blender": "5.2.3 LTS",
+  "samples": 20,
+  "denoise": true,
+  "assets": [
+    {
+      "file": "portable.glb",
+      "sha256": "86e97acae5cc69d1ffa10791d2d0e8b8433d46ef2ac6bfe92c869b0609130646",
+      "dimensions_m": [
+        0.021372754126787186,
+        0.022387675940990448,
+        0.02451911009848118
+      ],
+      "triangles": 310553,
+      "images": [
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "albedo",
+          "space": "sRGB"
+        },
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "rough",
+          "space": "Non-Color"
+        },
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "normal",
+          "space": "Non-Color"
+        }
+      ],
+      "uvLayers": 1,
+      "colors": 1,
+      "angles": [
+        {
+          "angle": 0,
+          "file": "portable-0.png",
+          "seconds": 5.947205666001537
+        },
+        {
+          "angle": 48,
+          "file": "portable-48.png",
+          "seconds": 5.872596786008216
+        },
+        {
+          "angle": 174,
+          "file": "portable-174.png",
+          "seconds": 5.909553350997157
+        }
+      ],
+      "fibres": 147207
+    },
+    {
+      "file": "portable-lite.glb",
+      "sha256": "a7d911817cc308ae18dbbeb236a08724faa3453027aabb42db204525ad0d798d",
+      "dimensions_m": [
+        0.021371273323893547,
+        0.022371307015419006,
+        0.02441631816327572
+      ],
+      "triangles": 69059,
+      "images": [
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "albedo",
+          "space": "sRGB"
+        },
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "rough",
+          "space": "Non-Color"
+        },
+        {
+          "size": [
+            512,
+            512
+          ],
+          "name": "normal",
+          "space": "Non-Color"
+        }
+      ],
+      "uvLayers": 1,
+      "colors": 1,
+      "angles": [
+        {
+          "angle": 0,
+          "file": "portable-lite-0.png",
+          "seconds": 5.6724535079993075
+        },
+        {
+          "angle": 48,
+          "file": "portable-lite-48.png",
+          "seconds": 5.802683781992528
+        },
+        {
+          "angle": 174,
+          "file": "portable-lite-174.png",
+          "seconds": 6.001747561007505
+        }
+      ],
+      "fibres": 17801
+    }
+  ],
+  "grana": true,
+  "nectar": true,
+  "resolution": 512,
+  "down": [
+    {
+      "key": "portable",
+      "bytes": 19513732,
+      "originalBytes": 7147556,
+      "originalSha256": "f349075e4dc148705ca2070dbb139e7720ca763417b720865fac448147ad92a5",
+      "sha256": "86e97acae5cc69d1ffa10791d2d0e8b8433d46ef2ac6bfe92c869b0609130646",
+      "sha256Positions": "29682d8c5c56a755797781f3c92f099a44016029dc13831923357716377be0e9",
+      "fibres": 147207,
+      "triangles": 310553
+    },
+    {
+      "key": "portable-lite",
+      "bytes": 4243636,
+      "originalBytes": 2747576,
+      "originalSha256": "12cacadb73fbe3106534dda117693c8d2a342fdbffdb2cdce1e07d5b7c4e8925",
+      "sha256": "a7d911817cc308ae18dbbeb236a08724faa3453027aabb42db204525ad0d798d",
+      "sha256Positions": "e9226d2db0c2643f4ea32668908a0fff246a6cd58826fa1a5becedd243aa8e93",
+      "fibres": 17801,
+      "triangles": 69059
+    }
+  ]
+}
