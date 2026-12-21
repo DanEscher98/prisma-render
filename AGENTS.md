@@ -38,6 +38,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 ## Conventions
 
 - Follow the patterns in neighboring code before adding new ones; a new dependency needs a stated reason.
+- Prisma is Apache 2.0. Do not copy GPL code. Record third-party code and assets, with author and license, in `THIRD_PARTY.md`.
 - Never commit secrets. Configuration comes from environment variables.
 - This file never relaxes the fleet's safety rules (production, customer data, secrets, ads); those still apply.
 
