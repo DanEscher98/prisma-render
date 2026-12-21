@@ -141,3 +141,9 @@ build/bench-geoanim: benchmarks/geoanim/geoanim_bench.cpp include/prisma/curves.
 check-geoanim: build/test-geoanim build/bench-geoanim
 	python3 tests/check_geoanim.py
 # === /geometry-animation ===
+
+# === studio-interactive ===
+.PHONY: check-editor
+check-editor: build/studio
+	python3 tests/check_editor.py
+# === /studio-interactive ===
