@@ -1,5 +1,5 @@
-# Build for the CPU that will render. The eight-wide BVH needs AVX2; other CPUs
-# keep the SSE2, NEON or scalar path. Use `make ARCH=` for a portable binary.
+# Build for the CPU that will render: the eight-wide BVH uses AVX2 when it can and
+# SSE2 or NEON pairs otherwise. Use `make ARCH=` for a portable binary.
 ARCH ?= $(shell $(CXX) -march=native -x c++ -E /dev/null >/dev/null 2>&1 && echo -march=native)
 CXXFLAGS ?= -std=c++20 -O3 -ffp-contract=off -fno-math-errno $(ARCH) -Wall -Wextra -Wpedantic
 HEADERS := $(wildcard include/prisma/*.hpp)
@@ -189,3 +189,24 @@ check-engine: build/test-engine build/test-engine-portable build/studio
 check-device:
 	python3 tests/check_device.py
 # === /studio-device ===
+
+# === tuned ===
+# Profile-guided worker (GCC): same pixels, faster. Rendering a few small
+# Photoreal frames teaches the compiler which branches a real frame takes.
+.PHONY: tuned
+tuned: | build
+	rm -f build/tuned.gcda
+	$(CXX) $(CXXFLAGS) -fprofile-generate -fprofile-update=atomic -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
+	$(CXX) -fprofile-generate -pthread build/tuned.o -o build/studio-train
+	python3 benchmarks/v3/train.py build/studio-train
+	$(CXX) $(CXXFLAGS) -fprofile-use -fprofile-partial-training -Iinclude -pthread -c studio/main.cpp -o build/tuned.o
+	$(CXX) -pthread build/tuned.o -o build/studio
+# === /tuned ===
+
+# === embree ===
+# Optional ray-throughput comparison: make bench-embree EMBREE=/path/to/embree
+.PHONY: bench-embree
+bench-embree: | build
+	$(CXX) $(CXXFLAGS) -Iinclude -isystem $(EMBREE)/include -pthread benchmarks/v3/embree.cpp -L$(EMBREE)/lib64 -Wl,-rpath,$(abspath $(EMBREE))/lib64 -lembree4 -o build/bench-embree
+	python3 benchmarks/v3/embree.py build/bench-embree
+# === /embree ===

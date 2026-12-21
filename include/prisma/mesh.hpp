@@ -2,11 +2,6 @@
 #include "math.hpp"
 #include "wide.hpp"
 #include <limits>
-#if defined(__SSE2__)
-#include <emmintrin.h>
-#elif defined(__ARM_NEON)
-#include <arm_neon.h>
-#endif
 #include <stdexcept>
 
 namespace prisma {
@@ -81,33 +76,6 @@ class Mesh {
   struct Slabs {
     V origin, inv;
     std::array<float, 2> near(const Branch &b) const {
-#if defined(__SSE2__)
-      // Pack (nearA, nearB, -farA, -farB), so max reduces both intervals.
-      auto axis = [&](int k) {
-        __m128 v = _mm_load_ps(b.slab[k]);
-        if (inv[k] < 0)
-          v = _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 0, 3, 2));
-        return _mm_mul_ps(_mm_sub_ps(v, _mm_set1_ps(origin[k])),
-                          _mm_set_ps(-inv[k], -inv[k], inv[k], inv[k]));
-      };
-      auto d = _mm_max_ps(_mm_max_ps(axis(0), axis(1)), axis(2));
-      auto lo = _mm_max_ps(d, _mm_setzero_ps());
-      auto hi = _mm_sub_ps(_mm_setzero_ps(), _mm_movehl_ps(d, d));
-      auto hit = _mm_cmple_ps(lo, hi);
-      auto dist = _mm_or_ps(_mm_and_ps(hit, lo), _mm_andnot_ps(hit, _mm_set1_ps(1.e20f)));
-      return {_mm_cvtss_f32(dist), _mm_cvtss_f32(_mm_shuffle_ps(dist, dist, 0x55))};
-#elif defined(__ARM_NEON)
-      auto axis = [&](int k) {
-        return vmulq_n_f32(vsubq_f32(vld1q_f32(b.slab[k]), vdupq_n_f32(origin[k])), inv[k]);
-      };
-      auto lower = [](float32x4_t x) { return vmin_f32(vget_low_f32(x), vget_high_f32(x)); };
-      auto upper = [](float32x4_t x) { return vmax_f32(vget_low_f32(x), vget_high_f32(x)); };
-      auto x = axis(0), y = axis(1), z = axis(2);
-      auto lo = vmax_f32(vdup_n_f32(0), vmax_f32(lower(x), vmax_f32(lower(y), lower(z))));
-      auto hi = vmin_f32(upper(x), vmin_f32(upper(y), upper(z)));
-      auto d = vbsl_f32(vcle_f32(lo, hi), lo, vdup_n_f32(1.e20f));
-      return {vget_lane_f32(d, 0), vget_lane_f32(d, 1)};
-#else
       std::array<float, 2> distance;
       for (int j = 0; j < 2; j++) {
         float lo = 0, hi = 1.e20f;
@@ -120,7 +88,6 @@ class Mesh {
         distance[j] = lo <= hi ? lo : 1.e20f;
       }
       return distance;
-#endif
     }
   };
   struct Primitive {
@@ -230,7 +197,7 @@ class Mesh {
     return {box, index, 0, a.mask | b.mask};
   }
 
-#if defined(__AVX2__)
+#if PRISMA_WIDE
   wide::Tree wide;
   struct Span {
     Box box;
@@ -312,7 +279,7 @@ class Mesh {
   }
 #endif
   void widen() {
-#if defined(__AVX2__)
+#if PRISMA_WIDE
     wide.nodes.clear();
     wide.packs.clear();
     widen({root.box, link(root), 0, int(tri.size())});
@@ -420,7 +387,7 @@ public:
     Hit hit{tmax};
     if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
       return hit;
-#if defined(__AVX2__)
+#if PRISMA_WIDE
     wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id);
     return hit;
 #else
