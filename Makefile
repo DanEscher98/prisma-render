@@ -72,3 +72,11 @@ build/test-photo: tests/photoreal.cpp $(HEADERS) | build
 check-photo: build/test-photo build/studio
 	./build/test-photo
 	python3 tests/check_photo.py
+
+build/test-contracts: tests/contracts.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-contracts
+check-contracts: build/test-contracts
+	./build/test-contracts
+	python3 tests/check_contracts.py
