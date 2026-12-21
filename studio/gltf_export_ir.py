@@ -274,6 +274,10 @@ def export_scene_glb(scene: SceneIR) -> bytes:
             pbr["metallicRoughnessTexture"] = mrt
 
         mat: dict[str, Any] = {"name": m.name or f"mat_{m.id}", "pbrMetallicRoughness": pbr}
+        ao = tex_info(m.occlusion_tex)
+        if ao:
+            ao["strength"] = m.occlusion_strength
+            mat["occlusionTexture"] = ao
         if m.normal_tex:
             nt = tex_info(m.normal_tex)
             if nt:

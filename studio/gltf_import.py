@@ -523,6 +523,8 @@ class MaterialIR:
     volume_thickness: float = 0.0
     emissive_strength: float = 1.0
     extensions_seen: list[str] = field(default_factory=list)
+    occlusion_tex: int = 0
+    occlusion_strength: float = 1.0
 
 
 @dataclass
@@ -1402,6 +1404,13 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         mr_tex = get_texture(pbr.get("metallicRoughnessTexture"), COLOR_LINEAR)
         mat.metallic_tex = mr_tex
         mat.roughness_tex = mr_tex
+        if "occlusionTexture" in mdef:
+            ao = mdef["occlusionTexture"]
+            _require(isinstance(ao, dict) and type(ao.get("index")) is int, "invalid occlusion texture")
+            strength = ao.get("strength", 1.0)
+            _require(type(strength) in (int, float) and 0 <= strength <= 1, "invalid occlusion strength")
+            mat.occlusion_tex = get_texture(ao, COLOR_LINEAR)
+            mat.occlusion_strength = float(strength)
         if "normalTexture" in mdef:
             nt = mdef["normalTexture"]
             mat.normal_tex = get_texture(nt, COLOR_LINEAR)

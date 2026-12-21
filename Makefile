@@ -114,6 +114,7 @@ build/test-wire-scene: tests/wire_scene.cpp include/prisma/wire_scene.hpp $(HEAD
 .PHONY: check-assets
 check-assets: build/test-wire-scene
 	python3 tests/check_assets_gltf.py
+	python3 tests/check_gltf_occlusion.py
 # === /assets-gltf ===
 
 # === physical-transport ===
