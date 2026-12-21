@@ -50,7 +50,10 @@ struct PhotoSet {
       boxes.emplace_back(V(-4, 6, 3), V(0, 1, 0), V(6, 5.7f, 5.4f), 5, 5, 1, 1, 0);
     for (size_t i = 0; i < scene.palette.size(); i++)
       textures.emplace_back(r, maps);
-    r.end();
+    r.readOptions();
+    // Engine extensions read their options here, for example:
+    //   value = r.option("name", fallback, lo, hi);
+    r.endOptions();
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
   }

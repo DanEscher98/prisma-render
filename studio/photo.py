@@ -16,11 +16,18 @@ def asset(path):
     return os.fsencode(file).hex()
 
 
+# Optional engine extensions: JSON key -> (worker option, low, high). They are
+# sent as trailing "name value" pairs only when present, so a recipe without
+# them renders exactly as before.
+EXTENSIONS = {}
+
+
 def settings(options, materials):
     fields(
         options,
         "",
-        "hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
+        " ".join(EXTENSIONS)
+        + " hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
     )
     env = asset(options["hdri"]) if "hdri" in options else "-"
     lights = options.get("lights", [])
@@ -82,3 +89,8 @@ def settings(options, materials):
         )
         for key in ("color", "roughness", "normal", "height"):
             yield asset(m[key]) if key in m else "-"
+    for key, (name, low, high) in EXTENSIONS.items():
+        if key in options:
+            value = options[key]
+            yield name
+            yield int(value) if type(value) is bool else number(value, low, high)
