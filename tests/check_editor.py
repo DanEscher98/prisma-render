@@ -34,6 +34,10 @@ def alive(pid):
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
+    if sys.platform == "darwin":
+        state = subprocess.run(["ps", "-p", str(pid), "-o", "state="],
+                               capture_output=True, text=True).stdout.strip()
+        return bool(state) and not state.startswith("Z")
     try:
         return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
     except OSError:
