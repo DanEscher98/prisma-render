@@ -116,3 +116,16 @@ check-openpbr: build/test-openpbr
 check-webgpu-runtime:
 	python3 tests/check_webgpu_runtime.py
 # === /webgpu-runtime ===
+
+# === film-reconstruction ===
+build/test-film: tests/film_reconstruct.cpp include/prisma/exr.hpp include/prisma/reconstruct.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/bench-temporal: benchmarks/film/temporal_bench.cpp include/prisma/reconstruct.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-film
+check-film: build/test-film build/bench-temporal
+	./build/test-film
+	python3 tests/check_film.py
+# === /film-reconstruction ===
