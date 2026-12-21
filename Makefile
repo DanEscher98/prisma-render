@@ -80,3 +80,15 @@ build/test-contracts: tests/contracts.cpp $(HEADERS) | build
 check-contracts: build/test-contracts
 	./build/test-contracts
 	python3 tests/check_contracts.py
+
+# === scene-accel ===
+build/test-accel: tests/accel.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/bench-instancing: benchmarks/accel/instancing_bench.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-accel
+check-accel: build/test-accel build/bench-instancing
+	./build/test-accel
+# === /scene-accel ===
