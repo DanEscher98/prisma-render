@@ -145,11 +145,69 @@ inline Field field(V p) {
 }
 inline float noise(V p) { return field(p).value; }
 
+// Screen-space blue noise: one Owen-scrambled Sobol sequence walks the image in
+// Morton order (Ahmed and Wonka 2020, with the hash-based scrambling of Laine
+// and Karras 2011 in Vegdahl's 2021 form). Neighbouring pixels then receive
+// complementary samples, so the remaining error is high frequency and a
+// denoiser or the eye removes it more easily.
+namespace blue {
+inline uint32_t reverse(uint32_t x) {
+  x = ((x >> 1) & 0x55555555u) | ((x & 0x55555555u) << 1);
+  x = ((x >> 2) & 0x33333333u) | ((x & 0x33333333u) << 2);
+  x = ((x >> 4) & 0x0f0f0f0fu) | ((x & 0x0f0f0f0fu) << 4);
+  x = ((x >> 8) & 0x00ff00ffu) | ((x & 0x00ff00ffu) << 8);
+  return (x >> 16) | (x << 16);
+}
+// Owen scrambling of a bit-reversed value.
+inline uint32_t scramble(uint32_t x, uint32_t seed) {
+  x ^= x * 0x3d20adeau;
+  x += seed;
+  x *= (seed >> 16) | 1;
+  x ^= x * 0x05526c56u;
+  x ^= x * 0x53a22864u;
+  return x;
+}
+// Second Sobol dimension, bit reversed: the Pascal matrix modulo two.
+inline uint32_t pascal(uint32_t x) {
+  x ^= (x >> 1) & 0x55555555u;
+  x ^= (x >> 2) & 0x33333333u;
+  x ^= (x >> 4) & 0x0f0f0f0fu;
+  x ^= (x >> 8) & 0x00ff00ffu;
+  x ^= (x >> 16) & 0x0000ffffu;
+  return x;
+}
+inline uint32_t spread(uint32_t x) {
+  x = (x | (x << 8)) & 0x00ff00ffu;
+  x = (x | (x << 4)) & 0x0f0f0f0fu;
+  x = (x | (x << 2)) & 0x33333333u;
+  return (x | (x << 1)) & 0x55555555u;
+}
+// Coordinate `axis` (0 or 1) of independent two-dimensional pattern `pair`.
+inline float sample(uint32_t order, uint32_t pair, int axis, uint32_t seed = 0) {
+  const uint32_t key = hash32(0x9e3779b9u * (pair + 1) + seed);
+  const uint32_t i = reverse(scramble(reverse(order), key));
+  return u01(reverse(axis ? scramble(pascal(i), hash32(key ^ 0x5bd1e995u))
+                          : scramble(i, hash32(key ^ 0x1b873593u))));
+}
+} // namespace blue
+
 // Scrambled shifts preserve the integration pattern across the timeline.
 struct Samples {
   uint32_t pixel;
   int step;
+  bool blue = false; // use the image-wide sequence at position `order`
+  uint32_t order = 0, seed = 0;
+  // Up to 4096 x 4096 pixels of 256 samples fit the 32-bit sequence index.
+  Samples ordered(int x, int y, int spp, uint32_t key = 0) const {
+    int bits = 0;
+    while ((1 << bits) < spp)
+      ++bits;
+    uint32_t cell = prisma::blue::spread(uint32_t(x)) | (prisma::blue::spread(uint32_t(y)) << 1);
+    return {pixel, step, true, (cell << bits) | uint32_t(step), key};
+  }
   float at(int i) const {
+    if (blue)
+      return prisma::blue::sample(order, uint32_t(i / 2), i % 2, seed);
     constexpr float stride[] = {.754877666f, .569840296f, .414213562f, .732050808f,
                                 .618033989f, .324717957f, .141592654f, .718281828f,
                                 .236067978f, .645751311f, .302775638f, .795831523f,

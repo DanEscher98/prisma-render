@@ -1,5 +1,6 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
 #include "develop.hpp"
+#include "oidn.hpp"
 #include "../examples/compute/stream.hpp"
 #include <bit>
 #include <iomanip>
@@ -66,20 +67,31 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
   if (!set)
     studio = std::make_unique<Lighting>(scene, bg, light);
   std::unique_ptr<Develop> develop;
-  if (set && set->denoise && !linear && spp > 1)
+  if (set && set->denoise && !set->neural && !linear && spp > 1)
     develop = std::make_unique<Develop>(w);
+  std::vector<PhotoSet::Features> features(set && set->neural && !linear ? size_t(w) * w : 0);
+  if (!features.empty())
+    Oidn::shared(); // fail before the render, not after it
   auto frame =
-      integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &s) {
+      integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &key) {
+        const Samples s = set && (set->blue || set->seed) ? set->samples(key, x, y, spp) : key;
         auto ray = lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s);
         if (set) {
-          V L = set->trace(ray, s, vapor);
+          V L = set->trace(ray, s, vapor, features.empty() ? nullptr : &features[y * w + x]);
           if (develop)
             develop->add(x, y, L);
           return L;
         }
         return studio->shade(ray, s, depth, vapor);
       });
-  if (develop) {
+  if (!features.empty()) {
+    std::vector<V> albedo, normal;
+    for (auto &f : features) {
+      albedo.push_back(vmin(f.albedo / float(spp), 1));
+      normal.push_back(f.normal / float(spp));
+    }
+    Oidn::shared().filter(frame.linear, albedo, normal, w, workers ? workers : defaultWorkers());
+  } else if (develop) {
     Lens guide(eye * .01f, target * .01f, set->focal ? 2 * atanf(18 / set->focal) * 180 / pi : fov);
     develop->filter(frame, spp, workers ? workers : defaultWorkers(), *set, guide);
   }

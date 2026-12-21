@@ -8,10 +8,11 @@ namespace prisma::photo {
 struct PathSamples {
   uint32_t pixel;
   int row, depth;
+  const Samples &source;
   // Camera jitter and pupil coordinates use Samples dimensions 0..3.
   // The worker allows up to 256 samples, so eight direction numbers
   // suffice for each of the ten path dimensions.
-  PathSamples(const Samples &s, int bounce) : pixel(s.pixel), row(s.step), depth(bounce) {
+  PathSamples(const Samples &s, int bounce) : pixel(s.pixel), row(s.step), depth(bounce), source(s) {
     if (row < 0 || row >= 256 || depth < 0 || depth > 32)
       throw std::out_of_range("outside Photoreal sample table");
     // Independently permute the rows at later bounces. These triangular
@@ -62,6 +63,13 @@ struct PathSamples {
   float at(int i) const {
     if (i < 4 || i >= 14)
       throw std::out_of_range("invalid path dimension");
+    if (source.blue) {
+      // Pairs that are consumed together share one two-dimensional pattern.
+      static constexpr int pair[10] = {0, 1, 1, 2, 3, 2, 4, 5, 5, 6};
+      static constexpr int axis[10] = {0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+      return blue::sample(source.order, uint32_t(2 + 7 * depth + pair[i - 4]), axis[i - 4],
+                          source.seed);
+    }
     static constexpr Table t;
     uint32_t h = hash32(pixel + 0x9e3779b9u * uint32_t(i + depth * 10));
     uint32_t q = t.data[row][i - 4];

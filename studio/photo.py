@@ -19,7 +19,13 @@ def asset(path):
 # Optional engine extensions: JSON key -> (worker option, low, high). They are
 # sent as trailing "name value" pairs only when present, so a recipe without
 # them renders exactly as before.
-EXTENSIONS = {}
+EXTENSIONS = {
+    # Image-wide blue-noise Sobol sequence instead of per-pixel shifts.
+    "blue_noise": ("sampler", 0, 1),
+    "seed": ("seed", 0, 65535),
+    # Denoise with Intel Open Image Denoise, loaded at run time if installed.
+    "oidn": ("oidn", 0, 1),
+}
 
 
 def settings(options, materials):

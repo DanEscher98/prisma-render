@@ -13,6 +13,12 @@ struct PhotoSet {
   float start, curve;
   bool marble, denoise;
   int bounces;
+  bool blue = false, neural = false;
+  uint32_t seed = 0;
+  // What the camera sees first, averaged over the pixel: denoiser guides.
+  struct Features {
+    V albedo, normal;
+  };
   Maps maps;
   std::vector<Texture> textures;
   std::vector<Softbox> boxes;
@@ -51,8 +57,10 @@ struct PhotoSet {
     for (size_t i = 0; i < scene.palette.size(); i++)
       textures.emplace_back(r, maps);
     r.readOptions();
-    // Engine extensions read their options here, for example:
-    //   value = r.option("name", fallback, lo, hi);
+    // Engine extensions. Defaults keep the reference renderer bit for bit.
+    blue = r.option("sampler", 0, 0, 1) > 0;
+    seed = uint32_t(r.option("seed", 0, 0, 65535));
+    neural = r.option("oidn", 0, 0, 1) > 0;
     r.endOptions();
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
@@ -94,6 +102,12 @@ struct PhotoSet {
     if (focus)
       target = eye + unit(target - eye) * (.01f * focus);
     return Lens(eye, target, fov, stop ? .005f * mm / stop : 0);
+  }
+  Samples samples(Samples s, int x, int y, int spp) const {
+    if (blue)
+      return s.ordered(x, y, spp, seed);
+    s.pixel = hash32(s.pixel + 0x9e3779b9u * seed);
+    return s;
   }
   // A floor disc, optionally continued into a seamless paper sweep. The
   // same intersections participate in lighting, visibility and reflections.
@@ -194,12 +208,13 @@ struct PhotoSet {
     }
     if (env.mean && gain > 0) {
       float pdf = 0;
-      V d = env.sample(s.at(7), s.at(8), s.at(9), pdf);
+      V d = s.source.blue ? env.sample(s.at(7), s.at(9), pdf)
+                          : env.sample(s.at(7), s.at(8), s.at(9), pdf);
       sample(d, 1e14f, nullptr, pdf);
     }
     return sum;
   }
-  V trace(Ray ray, const Samples &sample, const Vapor &vapor) const {
+  V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr) const {
     Ray primary = ray;
     V result, weight(1);
     float prev = 0, first = 1e15f;
@@ -215,6 +230,8 @@ struct PhotoSet {
         first = t;
       if (light >= 0 || t >= 1e14f) {
         V L = light >= 0 ? boxes[light].rgb : sky(ray.d, pdf);
+        if (seen)
+          seen->albedo += vmin(weight * L, 1);
         result += weight * L * (prev > 0 ? photo::powerWeight(prev, pdf) : 1);
         break;
       }
@@ -260,6 +277,11 @@ struct PhotoSet {
       if (dot(n, ray.d) > -.0001f || dot(n, g) < .15f)
         n = g;
       photo::BSDF bsdf(n, axis, -ray.d, m.color, m.metal, m.rough, m.anisotropy, m.coat);
+      if (seen) {
+        seen->albedo += weight * m.color;
+        seen->normal += n;
+        seen = nullptr;
+      }
       V origin = p + g * (2 * eps);
       result += weight * direct(origin, g, bsdf, s);
       V d = bsdf.sample(s.at(10), s.at(11), s.at(12));
