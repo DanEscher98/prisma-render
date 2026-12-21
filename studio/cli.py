@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from animation import CameraPath, frame_count, slice_times
+import device
 import export
 import photo
 from model import (
@@ -106,8 +107,10 @@ class Session:
         self.worker = worker
         self.time = 0
 
-    def request(self, command):
+    def request(self, command, payload=None):
         self.worker.stdin.write((command + "\n").encode("ascii"))
+        if payload is not None:
+            self.worker.stdin.write(payload)
         self.worker.stdin.flush()
         reply = self.worker.stdout.readline().decode("ascii").strip()
         if reply.startswith("error "):
@@ -219,23 +222,29 @@ class Session:
         fields(
             opts,
             "out",
-            "width spp workers depth webgpu allow_software progressive vapor photo",
+            "width spp workers depth webgpu allow_software progressive vapor photo"
+            + (" device" if not draft else ""),
         )
-        gpu = opts.get("webgpu", False)
+        legacy_gpu = opts.get("webgpu", False)
+        mode = opts.get("device", "cpu")
+        require(mode in ("auto", "cpu", "gpu"), "device must be auto, cpu or gpu")
+        require(not (legacy_gpu and "device" in opts), "use --device or --webgpu, not both")
+        fast_gpu = legacy_gpu or (mode != "cpu" and "photo" not in opts)
         allow = opts.get("allow_software", False)
         require(
-            type(gpu) is bool and type(allow) is bool and (gpu or not allow),
-            "allow_software requires webgpu",
+            type(legacy_gpu) is bool and type(allow) is bool
+            and (legacy_gpu or mode == "gpu" or not allow),
+            "allow_software requires --webgpu or --device gpu",
         )
         w = count(opts.get("width", 512 if draft else 2048), 1, 4096)
         spp = count(opts.get("spp", 1 if draft else 16))
         workers = count(opts.get("workers", 0), 0, 128)
-        depth = count(opts.get("depth", 1 if draft or gpu else 2), 0, 2)
+        depth = count(opts.get("depth", 1 if draft or legacy_gpu else 2), 0, 2)
         extra = []
         if "photo" in opts:
             require(
-                not gpu and "depth" not in opts,
-                "Photoreal is CPU only; use bounces instead of depth",
+                not legacy_gpu and "depth" not in opts,
+                "Photoreal uses --device instead of --webgpu and bounces instead of depth",
             )
             extra = list(photo.settings(opts["photo"], self.model.materials))
         path = opts["out"]
@@ -246,13 +255,13 @@ class Session:
         if "progressive" in opts:
             folder = opts["progressive"]
             require(
-                gpu
+                fast_gpu and mode != "auto"
                 and spp > 1
                 and isinstance(folder, str)
                 and folder
                 and Path(folder).resolve() != Path(path).resolve()
                 and not os.path.lexists(path),
-                "progressive needs --webgpu, spp > 1 and fresh output paths",
+                "progressive needs explicit Fast WebGPU, spp > 1 and fresh output paths",
             )
             # Checkpoints are durable outputs. A failed final link must not
             # leave a lower-spp image masquerading as the requested result.
@@ -264,50 +273,83 @@ class Session:
                     "final path conflicts with a progressive checkpoint",
                 )
         linear = path.endswith(".exr")
-        require(not (gpu and linear), "EXR needs CPU linear pixels")
+        require(not (legacy_gpu and linear), "EXR needs CPU linear pixels for Fast")
         vapor = [0, 0, 0, 1, 0, 0]
         if "vapor" in opts:
             vapor = vapor_settings(opts["vapor"], self.time)
         camera = [*self.model.camera, *vapor]
         start = now()
-        meta = {"backend": "cpu"}
-        if gpu:
-            require(
-                w <= 2048 and depth == 1 and not workers,
-                "WebGPU needs width <= 2048, depth 1 and no worker override",
-            )
-            args = ["node", ROOT / "examples/compute/studio.mjs", str(w), str(spp)]
+
+        def gpu_render():
+            if extra:
+                args = ["node", device.PHOTO_RUNNER, str(w), str(spp)]
+                packet = self.request(tokens(["photo-gpu", *camera, *extra]))
+                require(len(packet) >= 192, "incomplete Photoreal packet")
+            else:
+                args = ["node", ROOT / "examples/compute/studio.mjs", str(w), str(spp)]
+                packet = self.request(tokens(["gpu", *camera]))
             if allow:
                 args.append("--allow-software")
             if "progressive" in opts:
                 Path(folder).parent.mkdir(parents=True, exist_ok=True)
                 args.extend(["--progressive", folder])
-            packet = self.request(tokens(["gpu", *camera]))
-            result = subprocess.run(args, input=packet, capture_output=True)
+            result = subprocess.run(args, input=packet, capture_output=True,
+                                    timeout=device.RENDER_SECONDS)
             if result.returncode:
-                raise ValueError(result.stderr.decode(errors="replace")[-2000:])
-            header, _, rgb = result.stdout.partition(b"\n")
+                raise ValueError(device.process_error(result))
+            header, _, body = result.stdout.partition(b"\n")
             meta = json.loads(header)
-        else:
+            require(isinstance(meta, dict) and type(meta.get("fallback")) is bool,
+                    "invalid WebGPU response")
+            require(not meta["fallback"] or allow, "WebGPU selected a software adapter")
+            if meta["fallback"]:
+                meta["compute_readback_ms"] = None
             if extra:
-                meta = {
-                    "backend": "photoreal",
-                    "bounces": opts["photo"].get("bounces", 7),
-                }
-            rgb = self.request(
-                tokens(
-                    [
-                        ("photo-" if extra else "")
-                        + ("linear" if linear else "pixels"),
-                        w,
-                        spp,
-                        workers,
-                        depth,
-                        *camera,
-                        *extra,
-                    ]
-                )
-            )
+                require(len(body) == w * w * 16, "incomplete Photoreal sums")
+                develop = ["photo-develop", w, spp, int(linear), *camera, *extra]
+                body = self.request(tokens(develop), body)
+                meta.update(integrator="photoreal", bounces=opts["photo"].get("bounces", 7),
+                            denoise=bool(opts["photo"].get("denoise")) and not linear)
+            require(len(body) == w * w * (12 if linear else 3), "incomplete WebGPU pixels")
+            return body, meta
+
+        def cpu_render():
+            meta = {"backend": "cpu"}
+            if extra:
+                meta = {"backend": "photoreal", "bounces": opts["photo"].get("bounces", 7)}
+            body = self.request(tokens([
+                ("photo-" if extra else "") + ("linear" if linear else "pixels"),
+                w, spp, workers, depth, *camera, *extra,
+            ]))
+            return body, meta
+
+        unsupported = ""
+        if extra:
+            unsupported = device.unsupported_photo(opts["photo"], photo.EXTENSIONS)
+            if workers and not unsupported:
+                unsupported = "WebGPU does not support a CPU worker override"
+        elif fast_gpu:
+            if linear:
+                unsupported = "Fast WebGPU cannot produce linear EXR pixels"
+            elif workers or (depth != 1 and (mode == "auto" or "depth" in opts)):
+                unsupported = "Fast WebGPU needs depth 1 and no worker override"
+        if legacy_gpu:
+            require(w <= 2048 and not unsupported,
+                    "WebGPU needs width <= 2048, depth 1 and no worker override")
+            choice = device.Choice("gpu")
+            mode = "gpu"
+        else:
+            choice = device.select(mode, w, spp, unsupported=unsupported, allow_software=allow)
+        if not extra and choice.device == "gpu":
+            depth = 1  # Fast WebGPU has one reflected split.
+
+        def fallback_cpu():
+            nonlocal depth
+            if not extra and "depth" not in opts:
+                depth = 2 if not draft else 1
+            return cpu_render()
+
+        rgb, meta = device.render(mode, choice, fallback_cpu, gpu_render)
         render_ms = elapsed(start)
         require(len(rgb) == w * w * (12 if linear else 3), "incomplete pixels")
         body = (
@@ -499,7 +541,7 @@ def main():
             p.add_argument(
                 "--photo",
                 metavar="SETTINGS.json",
-                help="CPU path tracing; local asset paths relative to working directory",
+                help="Photoreal path tracing; asset paths relative to working directory",
             )
             p.add_argument("--webgpu", action="store_true")
             p.add_argument(
@@ -512,6 +554,9 @@ def main():
                 help="save intermediate WebGPU PPMs",
             )
             p.add_argument("--allow-software", action="store_true")
+        if name == "render":
+            p.add_argument("--device", choices=("auto", "cpu", "gpu"),
+                           help="render device (default cpu)")
         if name == "benchmark":
             p.add_argument("--runs", type=int, default=5)
         if name in ("preview", "render", "benchmark"):
@@ -584,6 +629,7 @@ def main():
                     "workers",
                     "depth",
                     "webgpu",
+                    "device",
                     "allow_software",
                     "progressive",
                     "vapor",

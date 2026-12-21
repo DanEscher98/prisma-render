@@ -183,3 +183,9 @@ check-engine: build/test-engine build/test-engine-portable build/studio
 	./build/test-engine-portable
 	python3 tests/check_engine.py
 # === /engine-v3 ===
+
+# === studio-device ===
+.PHONY: check-device
+check-device:
+	python3 tests/check_device.py
+# === /studio-device ===

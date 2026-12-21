@@ -1,5 +1,6 @@
 #pragma once
 #include "math.hpp"
+#include <bit>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -146,6 +147,26 @@ public:
     float s = sqrtf(max(0.f, 1 - c * c));
     pdf = density[size_t(lo) * width + x];
     return {s * sinf(phi), c, s * cosf(phi)};
+  }
+  // Little-endian words for a GPU: size, rotation, row boundaries, the CDF and
+  // RGB + density texels. Uniform samples are multiples of 2^-24, so a CDF
+  // rounded up to that grid selects exactly the texel the double CDF does.
+  template <class Put>
+  void pack(Put put) const {
+    auto real = [&](float f) { put(std::bit_cast<uint32_t>(f)); };
+    put(uint32_t(width));
+    put(uint32_t(height));
+    real(rotation);
+    put(0u);
+    for (double b : boundaries)
+      real(float(b));
+    for (double c : cdf)
+      put(uint32_t(std::ceil(c / cdf.back() * 0x1p24)));
+    for (size_t i = 0; i < pixels.size(); ++i) {
+      for (int k = 0; k < 3; ++k)
+        real(pixels[i][k]);
+      real(density[i]);
+    }
   }
   V lookup(V d, float &pdf) const {
     if (!width) {

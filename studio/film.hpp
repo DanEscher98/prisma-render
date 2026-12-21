@@ -120,7 +120,26 @@ public:
       expose(index, spp, count, workers, set, lens, vapor, [](int) { return true; });
     if (++next != count)
       return std::nullopt;
+    return resolve(workers, set, guide);
+  }
+  // Resolve sums made elsewhere: RGB plus squared luminance per pixel.
+  Frame adopt(const std::vector<std::array<float, 4>> &sums, int w, int samples, bool linear,
+              int workers, const PhotoSet &set, const Lens &guide) {
+    width = w;
+    spp = samples;
+    raw = linear;
+    for (const auto &p : sums) {
+      if (!std::isfinite(p[0] + p[1] + p[2] + p[3]))
+        throw std::runtime_error("non-finite Photoreal output");
+      sum.push_back({p[0], p[1], p[2]});
+      moment.push_back(p[3]);
+      taken.push_back(samples);
+    }
+    return resolve(workers, set, guide);
+  }
 
+private:
+  Frame resolve(int workers, const PhotoSet &set, const Lens &guide) {
     Frame frame{std::move(sum)};
     std::vector<float> spread(set.denoise && !raw && !set.neural ? taken.size() : 0);
     std::vector<V> albedo, normal;
@@ -139,9 +158,9 @@ public:
     if (raw)
       return frame;
     if (set.neural)
-      Oidn::shared().filter(frame.linear, albedo, normal, w, workers);
+      Oidn::shared().filter(frame.linear, albedo, normal, width, workers);
     else if (set.denoise && spp > 1)
-      Develop(w).filter(frame.linear, spread, albedo, workers, set, guide);
+      Develop(width).filter(frame.linear, spread, albedo, workers, set, guide);
     return frame;
   }
 };
