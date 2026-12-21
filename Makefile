@@ -80,3 +80,8 @@ build/test-contracts: tests/contracts.cpp $(HEADERS) | build
 check-contracts: build/test-contracts
 	./build/test-contracts
 	python3 tests/check_contracts.py
+
+# === webgpu-runtime ===
+.PHONY: check-webgpu-runtime
+check-webgpu-runtime:
+	python3 tests/check_webgpu_runtime.py
