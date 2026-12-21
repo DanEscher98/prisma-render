@@ -92,8 +92,8 @@ struct Look {
       Level finer{levels[l].w, {}};
       for (int y = 0; y < finer.w; ++y)
         for (int x = 0; x < finer.w; ++x)
-          finer.pixels.push_back(up(halo, x, y) + (l ? levels[l].pixels[size_t(y) * finer.w + x]
-                                                     : V()));
+          finer.pixels.push_back(up(halo, x, y) +
+                                 (l ? levels[l].pixels[size_t(y) * finer.w + x] : V()));
       added += l > 0;
       halo = std::move(finer);
     }

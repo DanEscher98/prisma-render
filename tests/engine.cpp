@@ -127,7 +127,8 @@ static void looks() {
     for (int i = 0; i < 200; ++i) {
       auto rgb = look.develop({V(.0005f * powf(1.08f, float(i)))}, 1);
       auto g = static_cast<unsigned char>(rgb[1]);
-      require(rgb[0] == rgb[1] || abs(int(static_cast<unsigned char>(rgb[0])) - g) <= 1, "neutral axis");
+      require(rgb[0] == rgb[1] || abs(int(static_cast<unsigned char>(rgb[0])) - g) <= 1,
+              "neutral axis");
       require(g >= last, "tone curve is not monotonic");
       last = g;
     }

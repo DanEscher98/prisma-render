@@ -14,13 +14,13 @@ struct Embree {
   explicit Embree(const Mesh &m) {
     rtcSetSceneBuildQuality(scene, RTC_BUILD_QUALITY_HIGH);
     auto g = rtcNewGeometry(device, RTC_GEOMETRY_TYPE_TRIANGLE);
-    auto *p = static_cast<float *>(rtcSetNewGeometryBuffer(
-        g, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, 12, m.points.size()));
+    auto *p = static_cast<float *>(rtcSetNewGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0,
+                                                           RTC_FORMAT_FLOAT3, 12, m.points.size()));
     for (auto &v : m.points)
       for (int k = 0; k < 3; ++k)
         *p++ = v.p[k];
-    auto *f = static_cast<unsigned *>(rtcSetNewGeometryBuffer(
-        g, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, 12, m.faces.size()));
+    auto *f = static_cast<unsigned *>(
+        rtcSetNewGeometryBuffer(g, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, 12, m.faces.size()));
     for (auto &t : m.faces)
       for (int i : {t.a, t.b, t.c})
         *f++ = unsigned(i);
@@ -98,7 +98,8 @@ int main() {
       for (auto &q : rays)
         sum += trace(q);
       keep = sum;
-      best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count());
+      best = std::min(best,
+                      std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count());
     }
     (void)keep;
     return rays.size() / best * 1e-6;

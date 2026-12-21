@@ -12,7 +12,8 @@ struct PathSamples {
   // Camera jitter and pupil coordinates use Samples dimensions 0..3.
   // The worker allows up to 256 samples, so eight direction numbers
   // suffice for each of the ten path dimensions.
-  PathSamples(const Samples &s, int bounce) : pixel(s.pixel), row(s.step), depth(bounce), source(s) {
+  PathSamples(const Samples &s, int bounce)
+      : pixel(s.pixel), row(s.step), depth(bounce), source(s) {
     if (row < 0 || row >= 256 || depth < 0 || depth > 32)
       throw std::out_of_range("outside Photoreal sample table");
     // Independently permute the rows at later bounces. These triangular
@@ -261,8 +262,8 @@ struct GlassSample {
 // from is the current (already wavelength-adjusted) medium; to is the
 // base IOR on the other side. A zero-weight event is discarded, not retried.
 inline GlassSample sampleGlass(V d, V n, V g, float from, float to, float roughness,
-                               float dispersion, int channel, float u, float v,
-                               float choice, float wavelength) {
+                               float dispersion, int channel, float u, float v, float choice,
+                               float wavelength) {
   if (dot(d, n) >= -.0001f || dot(n, g) < .15f)
     n = g;
   V h = n;

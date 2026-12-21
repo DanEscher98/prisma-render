@@ -64,7 +64,7 @@ static void sendLinear(const Frame &frame) {
 }
 
 static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
-                  std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
+                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
   int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
@@ -154,8 +154,8 @@ static void photoDevelop(const Scene &scene, Reader &r) {
   (void)r.number();
   (void)vaporSettings(r);
   PhotoSet set(scene, r);
-  auto frame = Film().adopt(values, w, spp, linear, defaultWorkers(), set,
-                            pinhole(set, eye, target, fov));
+  auto frame =
+      Film().adopt(values, w, spp, linear, defaultWorkers(), set, pinhole(set, eye, target, fov));
   linear ? sendLinear(frame) : send(set.look.develop(std::move(frame.linear), w));
 }
 

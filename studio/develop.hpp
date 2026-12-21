@@ -2,7 +2,8 @@
 #include "photo.hpp"
 
 namespace workbench {
-// Edge-stopping filter with an independent pinhole guide. Filtering is optional and never applied to linear EXR.
+// Edge-stopping filter with an independent pinhole guide. Filtering is optional and never applied
+// to linear EXR.
 struct Develop {
   struct Guide {
     V normal;

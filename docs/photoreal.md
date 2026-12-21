@@ -107,6 +107,34 @@ are `plain`, `wood` (local Y grain), `brushed`, `glaze`, `foam` and `liquid`.
 The last two are surface models, not fluid simulation. For glass, Studio's
 IOR and absorption apply instead of opaque shading maps.
 
+## Sampling, denoising and display options
+
+These keys also go in the `--photo` file. All default to off, and a file
+without them renders byte for byte as before.
+
+| Key | Effect |
+| --- | --- |
+| `blue_noise` | `true` replaces per-pixel random shifts with one image-wide Sobol sequence in Morton order. Neighbouring pixels then cover the integrand together. |
+| `seed` | 0 to 65535. A different, repeatable noise pattern. |
+| `oidn` | `true` denoises display output with Intel Open Image Denoise and albedo and normal guides. Prisma does not ship or link it. Install version 2 and, if it is not on the library path, set `PRISMA_OIDN` to the full path of `libOpenImageDenoise`. Rendering stops with an error when it is missing. |
+| `detail` | With `denoise`, filters light apart from surface colour, so the built-in filter keeps marble veins and wood grain. |
+| `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality, not to save time: at equal time it stayed within 0.4 dB of uniform sampling in our shots. Not available with several shutter slices. |
+| `tonemap` | `aces` (default), `agx`, `agx-punchy` or `neutral`. AgX desaturates highlights like film. Neutral is the Khronos operator that keeps product colours below the highlight shoulder. |
+| `glare` | 0 to 0.5. Share of light scattered around bright areas, as inside a lens. |
+
+For most stills, start with:
+
+```json
+{"blue_noise": true, "oidn": true}
+```
+
+at 32 to 64 samples. Without OIDN, use `{"denoise": true, "detail": true}`
+at 128. See the [measured quality and times](../benchmarks/v3/README.md).
+EXR output is always linear and undenoised.
+
+On Linux with GCC, `make tuned` builds the worker with a profile of three
+small frames. It renders the same pixels faster.
+
 ## Physical material options
 
 Put these optional keys in the `--photo` settings file, not the model.

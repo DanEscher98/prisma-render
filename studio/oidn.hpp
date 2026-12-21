@@ -28,7 +28,8 @@ class Oidn {
   void check() {
     const char *message = nullptr;
     if (get<int(void *, const char **)>("oidnGetDeviceError")(device, &message))
-      throw std::runtime_error(std::string("Open Image Denoise: ") + (message ? message : "failed"));
+      throw std::runtime_error(std::string("Open Image Denoise: ") +
+                               (message ? message : "failed"));
   }
   Oidn() {
 #if __has_include(<dlfcn.h>)
@@ -42,8 +43,9 @@ class Oidn {
     }
 #endif
     if (!lib)
-      throw std::invalid_argument("oidn needs Open Image Denoise 2.x: install it or set PRISMA_OIDN "
-                                  "to the shared library, or use denoise instead");
+      throw std::invalid_argument(
+          "oidn needs Open Image Denoise 2.x: install it or set PRISMA_OIDN "
+          "to the shared library, or use denoise instead");
   }
   void open(int count) {
     if (device && threads == count)
@@ -77,8 +79,9 @@ public:
               int workers) {
     std::lock_guard guard(lock);
     open(workers);
-    auto image = get<void(void *, const char *, void *, int, size_t, size_t, size_t, size_t, size_t)>(
-        "oidnSetSharedFilterImage");
+    auto image =
+        get<void(void *, const char *, void *, int, size_t, size_t, size_t, size_t, size_t)>(
+            "oidnSetSharedFilterImage");
     std::vector<V> out(color.size());
     const std::pair<const char *, V *> images[] = {{"color", color.data()},
                                                    {"albedo", albedo.data()},

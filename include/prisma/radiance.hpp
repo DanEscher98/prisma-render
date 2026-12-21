@@ -116,7 +116,8 @@ public:
     float q = min(sat(u), 0x1.fffffep-1f);
     int k = min(int(q * buckets), buckets - 1);
     int i = int(std::upper_bound(cdf.begin() + first[k], cdf.begin() + first[k + 1],
-                                 double(q) * cdf.back()) - cdf.begin());
+                                 double(q) * cdf.back()) -
+                cdf.begin());
     int y = i / width;
     float phi = ((i % width + v) / width - .5f) * tau + rotation;
     float c = float(mix(latitude(y), latitude(y + 1), w)), s = sqrtf(max(0.f, 1 - c * c));
@@ -151,8 +152,7 @@ public:
   // Little-endian words for a GPU: size, rotation, row boundaries, the CDF and
   // RGB + density texels. Uniform samples are multiples of 2^-24, so a CDF
   // rounded up to that grid selects exactly the texel the double CDF does.
-  template <class Put>
-  void pack(Put put) const {
+  template <class Put> void pack(Put put) const {
     auto real = [&](float f) { put(std::bit_cast<uint32_t>(f)); };
     put(uint32_t(width));
     put(uint32_t(height));

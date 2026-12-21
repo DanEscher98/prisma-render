@@ -9,8 +9,23 @@ namespace workbench {
 // Keep the header, strides and camera slots in sync with photo.wgsl.
 struct PhotoPacket {
   enum Header {
-    Magic, Words, Nodes, NodeCount, Triangles, Objects, Materials, Textures, Maps,
-    Lights, LightCount, Layer, Sobol, Bounces, Marble, Environment, HeaderSize
+    Magic,
+    Words,
+    Nodes,
+    NodeCount,
+    Triangles,
+    Objects,
+    Materials,
+    Textures,
+    Maps,
+    Lights,
+    LightCount,
+    Layer,
+    Sobol,
+    Bounces,
+    Marble,
+    Environment,
+    HeaderSize
   };
   std::vector<uint32_t> words = std::vector<uint32_t>(HeaderSize);
   void put(float f) { words.push_back(std::bit_cast<uint32_t>(f)); }
@@ -117,7 +132,10 @@ struct PhotoPacket {
     }
     words[Layer] = offset();
     static const photo::LayerEnergy lut;
-    auto energy = [&](V e) { put(e.x); put(e.y); };
+    auto energy = [&](V e) {
+      put(e.x);
+      put(e.y);
+    };
     for (const auto &row : lut.table)
       for (V e : row)
         energy(e);

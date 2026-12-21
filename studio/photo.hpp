@@ -285,10 +285,10 @@ struct PhotoSet {
             if (glassRough > 0 || dispersion > 0) {
               // Glass never uses next-event estimation. Only refracted paths
               // change the medium, and once assigned the RGB band persists.
-              auto event = photo::sampleGlass(
-                  ray.d, n, g, medium.ior, next.ior, glassRough, dispersion, channel,
-                  glassRough > 0 ? s.at(4) : 0, glassRough > 0 ? s.at(5) : 0, s.at(12),
-                  dispersion > 0 && channel < 0 ? s.at(6) : 0);
+              auto event = photo::sampleGlass(ray.d, n, g, medium.ior, next.ior, glassRough,
+                                              dispersion, channel, glassRough > 0 ? s.at(4) : 0,
+                                              glassRough > 0 ? s.at(5) : 0, s.at(12),
+                                              dispersion > 0 && channel < 0 ? s.at(6) : 0);
               if (!(event.weight.x || event.weight.y || event.weight.z))
                 break;
               weight = weight * event.weight;

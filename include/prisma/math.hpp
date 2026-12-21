@@ -120,19 +120,21 @@ inline Field field(V p) {
   V d = p - V(x, y, z), t = d * d * (V(3) - d * 2), slope = d * (V(1) - d) * 6;
 #if defined(__AVX2__)
   // Evaluate eight lattice hashes modulo 2^32 in parallel, not the interpolation.
-  __m256i hashes = _mm256_add_epi32(_mm256_set1_epi32(int(grid(x,y,z))),
-      _mm256_setr_epi32(0,73856093,19349663,73856093+19349663,
-                        83492791,83492791+73856093,83492791+19349663,83492791+73856093+19349663));
-  hashes = _mm256_xor_si256(hashes,_mm256_srli_epi32(hashes,16));
-  hashes = _mm256_mullo_epi32(hashes,_mm256_set1_epi32(0x7feb352d));
-  hashes = _mm256_xor_si256(hashes,_mm256_srli_epi32(hashes,15));
-  hashes = _mm256_mullo_epi32(hashes,_mm256_set1_epi32(int(0x846ca68bu)));
-  hashes = _mm256_xor_si256(hashes,_mm256_srli_epi32(hashes,16));
+  __m256i hashes = _mm256_add_epi32(
+      _mm256_set1_epi32(int(grid(x, y, z))),
+      _mm256_setr_epi32(0, 73856093, 19349663, 73856093 + 19349663, 83492791, 83492791 + 73856093,
+                        83492791 + 19349663, 83492791 + 73856093 + 19349663));
+  hashes = _mm256_xor_si256(hashes, _mm256_srli_epi32(hashes, 16));
+  hashes = _mm256_mullo_epi32(hashes, _mm256_set1_epi32(0x7feb352d));
+  hashes = _mm256_xor_si256(hashes, _mm256_srli_epi32(hashes, 15));
+  hashes = _mm256_mullo_epi32(hashes, _mm256_set1_epi32(int(0x846ca68bu)));
+  hashes = _mm256_xor_si256(hashes, _mm256_srli_epi32(hashes, 16));
   alignas(32) float corners[8];
-  _mm256_store_ps(corners,_mm256_sub_ps(_mm256_mul_ps(
-       _mm256_cvtepi32_ps(_mm256_srli_epi32(hashes,8)),_mm256_set1_ps(0x1p-23f)),
-       _mm256_set1_ps(1.f)));
-  auto [a,b,c,e,f,g,h,l]=corners;
+  _mm256_store_ps(corners,
+                  _mm256_sub_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_srli_epi32(hashes, 8)),
+                                              _mm256_set1_ps(0x1p-23f)),
+                                _mm256_set1_ps(1.f)));
+  auto [a, b, c, e, f, g, h, l] = corners;
 #else
   auto corner = [&](int i, int j, int k) { return u01(hash32(grid(x + i, y + j, z + k))) * 2 - 1; };
   float a = corner(0, 0, 0), b = corner(1, 0, 0), c = corner(0, 1, 0), e = corner(1, 1, 0);

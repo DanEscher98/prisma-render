@@ -146,12 +146,12 @@ struct Tree {
       if (index >= 0) {
         const Node &n = nodes[index];
         auto plane = [](const float *p, F o, F i) { return (F(p) - o) * i; };
-        const F lo = upper(upper(plane(nx ? n.hi[0] : n.lo[0], ox, ix),
-                                 plane(ny ? n.hi[1] : n.lo[1], oy, iy)),
-                           upper(plane(nz ? n.hi[2] : n.lo[2], oz, iz), zero));
-        const F hi = lower(lower(plane(nx ? n.lo[0] : n.hi[0], ox, ix),
-                                 plane(ny ? n.lo[1] : n.hi[1], oy, iy)),
-                           lower(plane(nz ? n.lo[2] : n.hi[2], oz, iz), limit));
+        const F lo = upper(
+            upper(plane(nx ? n.hi[0] : n.lo[0], ox, ix), plane(ny ? n.hi[1] : n.lo[1], oy, iy)),
+            upper(plane(nz ? n.hi[2] : n.lo[2], oz, iz), zero));
+        const F hi = lower(
+            lower(plane(nx ? n.lo[0] : n.hi[0], ox, ix), plane(ny ? n.lo[1] : n.hi[1], oy, iy)),
+            lower(plane(nz ? n.lo[2] : n.hi[2], oz, iz), limit));
         unsigned hits = bits(selected(n.mask, select) & (lo <= hi));
         if (hits) {
           int j = __builtin_ctz(hits);
