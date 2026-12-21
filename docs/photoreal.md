@@ -118,7 +118,7 @@ without them renders byte for byte as before.
 | `seed` | 0 to 65535. A different, repeatable noise pattern. |
 | `oidn` | `true` denoises display output with Intel Open Image Denoise and albedo and normal guides. Prisma does not ship or link it. Install version 2 and, if it is not on the library path, set `PRISMA_OIDN` to the full path of `libOpenImageDenoise`. Rendering stops with an error when it is missing. |
 | `detail` | With `denoise`, filters light apart from surface colour, so the built-in filter keeps marble veins and wood grain. |
-| `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality, not to save time: at equal time it stayed within 0.4 dB of uniform sampling in our shots. Not available with several shutter slices. |
+| `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality; at equal time it added 0 to 0.6 dB over uniform sampling in our shots. Not available with several shutter slices. |
 | `tonemap` | `aces` (default), `agx`, `agx-punchy` or `neutral`. AgX desaturates highlights like film. Neutral is the Khronos operator that keeps product colours below the highlight shoulder. |
 | `glare` | 0 to 0.5. Share of light scattered around bright areas, as inside a lens. |
 
