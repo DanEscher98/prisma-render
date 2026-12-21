@@ -95,10 +95,11 @@ Focus follows the scene's camera target unless you set `focus_mm`.
 JSONL
 ```
 
-Read the initial `ok` record, then send one JSON object per line. Every
+Read the initial `ok` record, then send one JSON object per line. Normally each
 request returns one line, flushed immediately. `{"inspect":true}`,
 `{"time":1.2}` and `{"render":{"out":"out/live.exr","width":384,"spp":8}}`
-are also valid. Close stdin to exit. For example:
+are also valid. An [animation request](animation.md) streams one line per
+frame, then a summary. Close stdin to exit. For example:
 
 ```python
 import json, subprocess
@@ -224,6 +225,7 @@ operand/result. Extremely fine or self-intersecting geometry can still fail.
 The default CPU path is Fast. The [Photoreal guide](photoreal.md) covers
 `--photo SETTINGS.json`, per-request JSONL settings, maps and measured limits.
 This is independent of the model recipe and does not change GLB export.
+Use [Animation](animation.md) to render motion tracks with a Photoreal shutter.
 
 ## Output and inspection
 

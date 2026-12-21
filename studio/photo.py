@@ -16,11 +16,37 @@ def asset(path):
     return os.fsencode(file).hex()
 
 
+# Optional engine extensions: JSON key -> (worker option, low, high). They are
+# sent as trailing "name value" pairs only when present, so a recipe without
+# them renders exactly as before.
+EXTENSIONS = {
+    # Image-wide blue-noise Sobol sequence instead of per-pixel shifts.
+    "blue_noise": ("sampler", 0, 1),
+    "seed": ("seed", 0, 65535),
+    # Denoise with Intel Open Image Denoise, loaded at run time if installed.
+    "oidn": ("oidn", 0, 1),
+    # Filter light apart from surface colour (with "denoise").
+    "detail": ("detail", 0, 1),
+    # Stop sampling a pixel once its visible error falls below this value.
+    "noise": ("noise", 0, 1),
+    # Display curve and light scattered inside the lens.
+    "tonemap": ("tonemap", ("aces", "agx", "agx-punchy", "neutral")),
+    "glare": ("glare", 0, 0.5),
+    "energy": ("energy", 0, 1),
+    "metal_edge": ("metal_edge", 0, 1),
+    "glass_rough": ("glass_rough", 0, 1),
+    "dispersion": ("dispersion", 0, 1),
+}
+
+FLAGS = {"blue_noise", "oidn", "detail", "energy"}
+
+
 def settings(options, materials):
     fields(
         options,
         "",
-        "hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
+        " ".join(EXTENSIONS)
+        + " hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
     )
     env = asset(options["hdri"]) if "hdri" in options else "-"
     lights = options.get("lights", [])
@@ -82,3 +108,16 @@ def settings(options, materials):
         )
         for key in ("color", "roughness", "normal", "height"):
             yield asset(m[key]) if key in m else "-"
+    for key, (name, *limits) in EXTENSIONS.items():
+        if key not in options:
+            continue
+        value = options[key]
+        yield name
+        if len(limits) == 1:
+            require(value in limits[0], f"{key} must be one of " + ", ".join(limits[0]))
+            yield limits[0].index(value)
+        elif key in FLAGS:
+            require(value in (0, 1), f"{key} must be true or false")
+            yield int(value)
+        else:
+            yield number(value, *limits)
