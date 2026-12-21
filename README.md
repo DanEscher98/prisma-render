@@ -228,4 +228,12 @@ explores glass, shadows, fibers, particles and [water impact](benchmarks/lab01/R
 
 [Propose a scene or reproduce a benchmark](docs/challenges.md).
 
+## License
+
+Prisma is free to use, modify and sell, including in commercial products,
+under the [Apache License 2.0](LICENSE). Keep the license and
+[notice](NOTICE) when you redistribute it. A few bundled test assets have
+[their own terms](THIRD_PARTY.md). Unless you state otherwise, contributions
+you submit are licensed under Apache 2.0 as well.
+
 [Changelog](CHANGELOG.md)
