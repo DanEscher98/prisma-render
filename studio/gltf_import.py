@@ -43,6 +43,11 @@ SCENE_WIRE_MAGIC = b"PWS1"
 FLAG_ENCODED_IMAGE = 1 << 8
 
 PUNCTUAL = "KHR_lights_punctual"
+SUPPORTED_EXTENSIONS = {
+    PUNCTUAL, "KHR_texture_transform", "KHR_materials_ior", "KHR_materials_transmission",
+    "KHR_materials_volume", "KHR_materials_clearcoat", "KHR_materials_sheen",
+    "KHR_materials_anisotropy", "KHR_materials_iridescence", "KHR_materials_emissive_strength",
+}
 GLB_MAGIC = b"glTF"
 GLB_CHUNK_JSON = 0x4E4F534A
 GLB_CHUNK_BIN = 0x004E4942
@@ -701,7 +706,7 @@ class SceneIR:
     # Static glTF interchange only. The PRMW v1 LightBatch has a different model.
     punctual_lights: dict[int, dict[str, Any]] = field(default_factory=dict)
     punctual_nodes: dict[int, PunctualNodeIR] = field(default_factory=dict)
-    punctual_required: bool = False
+    extensions_required: list[str] = field(default_factory=list)
 
     def unique_triangles(self) -> int:
         return sum(len(g.indices) // 3 for g in self.geometries)
@@ -1319,7 +1324,6 @@ def _load_punctual_lights(
     _require(isinstance(extension, dict), "invalid punctual lights extension")
     lights = extension.get("lights", [])
     _require(isinstance(lights, list), "expected punctual lights array")
-    scene.punctual_required = PUNCTUAL in doc.get("extensionsRequired", [])
     for idx in active:
         extensions = nodes[idx].get("extensions", {})
         if PUNCTUAL not in extensions:
@@ -1389,11 +1393,23 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     _require(isinstance(asset, dict), "glTF asset must be an object")
     _require(str(asset.get("version", "")).startswith("2."), f"unsupported glTF version: {asset.get('version')}")
 
+    for key in ("extensionsUsed", "extensionsRequired"):
+        names = doc.get(key, [])
+        _require(isinstance(names, list) and all(isinstance(n, str) and n for n in names)
+                 and len(set(names)) == len(names), f"invalid {key}")
+    used = doc.get("extensionsUsed", [])
+    required = doc.get("extensionsRequired", [])
+    _require(set(required) <= set(used), "extensionsRequired must be a subset of extensionsUsed")
+    for name in required:
+        _require(name in SUPPORTED_EXTENSIONS, f"unsupported required extension: {name}")
+
     reader = _GltfReader(doc, asset_path.parent, bin_chunk)
     scene = SceneIR(
         name=asset_path.stem,
         source_path=str(asset_path.resolve()),
-        extensions_used=list(doc.get("extensionsUsed", [])),
+        extensions_used=used,
+        extensions_required=required,
+        warnings=[f"unsupported optional extension: {n}" for n in used if n not in SUPPORTED_EXTENSIONS],
     )
 
     # 1. Textures (cache by (tex_index, color_space, transform_key) -> TextureId)

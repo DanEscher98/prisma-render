@@ -37,9 +37,11 @@ def check_uvs(tmp: Path) -> None:
 
     ext = "KHR_texture_transform"
     doc["extensionsUsed"] = [ext]
+    doc["extensionsRequired"] = [ext]
     mat = doc["materials"][0]
     mat["emissiveFactor"] = [1, 1, 1]
     base = mat["pbrMetallicRoughness"]["baseColorTexture"]
+    mat["occlusionTexture"] = {"index": base["index"], "texCoord": 1, "strength": 0.25}
     emission = mat["emissiveTexture"] = {"index": base["index"]}
     source = tmp / "source.gltf"
     exported = tmp / "output.glb"
@@ -52,7 +54,11 @@ def check_uvs(tmp: Path) -> None:
         scene = gltf_import.load_gltf(source, flat_normals=flat)
         result = gltf_export_ir.export_scene_glb(scene)
         exported.write_bytes(result)
-        m = validate_glb_structural(result, exported.name)["materials"][0]
+        out = validate_glb_structural(result, exported.name)
+        assert out["extensionsRequired"] == [ext]
+        m = out["materials"][0]
+        assert m["occlusionTexture"]["texCoord"] == 1
+        assert m["occlusionTexture"]["strength"] == 0.25
         for slot, expected in [
             (m["pbrMetallicRoughness"]["baseColorTexture"], base),
             (m["emissiveTexture"], emission),
@@ -66,6 +72,19 @@ def check_uvs(tmp: Path) -> None:
         assert mesh.extra_uvs == [[uv1[i] for i in order]]
         if runner:
             subprocess.run([*runner, str(exported)], check=True)
+
+    doc["extensionsUsed"].append("TEST_unknown")
+    source.write_text(json.dumps(doc))
+    assert any("TEST_unknown" in w for w in gltf_import.load_gltf(source).warnings)
+    for required in [[ext, "TEST_unknown"], [ext, ext], ["TEST_missing"], [False]]:
+        doc["extensionsRequired"] = required
+        source.write_text(json.dumps(doc))
+        try:
+            gltf_import.load_gltf(source)
+        except gltf_import.GltfError:
+            continue
+        raise AssertionError(f"accepted invalid extensionsRequired {required!r}")
+    doc["extensionsRequired"] = [ext]
 
     for invalid in (None, -1, True, 1.5, 2):
         base["extensions"][ext]["texCoord"] = invalid

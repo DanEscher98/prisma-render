@@ -695,8 +695,9 @@ def export_scene_glb(scene: SceneIR) -> bytes:
     if scene.punctual_nodes:
         extensions_used.add(PUNCTUAL)
         doc["extensions"] = {PUNCTUAL: {"lights": [scene.punctual_lights[i] for i in light_ids]}}
-        if scene.punctual_required:
-            doc["extensionsRequired"] = [PUNCTUAL]
+    required = extensions_used.intersection(scene.extensions_required)
+    if required:
+        doc["extensionsRequired"] = sorted(required)
     if extensions_used:
         doc["extensionsUsed"] = sorted(extensions_used)
 
