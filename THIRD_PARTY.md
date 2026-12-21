@@ -26,12 +26,46 @@ unmodified copies from the
 BoxTextured shows the Cesium logo and the Compare models show the glTF logo.
 Those marks belong to Cesium and the Khronos Group. No license here covers them.
 
+## Code
+
+The display curves in [`studio/look.hpp`](studio/look.hpp) are C++ adaptations of:
+
+| Source | Author | License |
+| :--- | :--- | :--- |
+| [Minimal AgX](https://iolite-engine.com/blog_posts/minimal_agx_implementation), a fit of Troy Sobotka's AgX | © 2024 Missing Deadlines (Benjamin Wrensch) | MIT, below |
+| [Khronos PBR Neutral](https://github.com/KhronosGroup/ToneMapping) | The Khronos Group | [Apache 2.0](LICENSE) |
+
+```text
+MIT License
+
+Copyright (c) 2024 Missing Deadlines (Benjamin Wrensch)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Optional tools, not included
 
 Some examples and tests install packages such as Three.js, esbuild, `webgpu`,
-Manifold and NumPy. They are downloaded from their own registries under their
-own licenses. The core headers and Studio do not require them. The generated
-Berry POP and Espresso viewers embed Three.js and keep its MIT license notice.
+Manifold and NumPy, or load a copy of Open Image Denoise or Embree that you
+install yourself. They come from their own sources under their own licenses.
+The core headers and Studio do not require them. The generated Berry POP and
+Espresso viewers embed Three.js and keep its MIT license notice.
 
 ## Adding material
 

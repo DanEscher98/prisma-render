@@ -132,6 +132,56 @@ print(
     "PASS Photoreal: camera, environment, bounces, maps, linear EXR, replay and Fast isolation"
 )
 
+# The options are render settings, not new palette fields. Compare raw
+# linear EXR bytes so display tonemapping cannot hide a material change.
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    scene = dict(
+        version=1,
+        camera=dict(eye=[0, 110, 385], target=[0, 73, 0], fov=29),
+        materials=dict(
+            copper=dict(color=[0.88, 0.52, 0.24], rough=0.92, metal=1),
+            crystal=dict(color=[1, 1, 1], rough=0, metal=0, ior=1.52),
+        ),
+        parts=dict(
+            metal=dict(shape="sphere", radius=53, pos=[-49, 65, 0], material="copper"),
+            glass=dict(shape="sphere", radius=48, pos=[55, 79, 0], material="crystal"),
+        ),
+    )
+    config = dict(hdri=str(HDR), rotation=23, floor_radius=0, bounces=12)
+    model = folder / "materials.json"
+    preset = folder / "photo.json"
+    model.write_text(json.dumps(scene))
+
+    def material_frame(name, success=True, **options):
+        preset.write_text(json.dumps(dict(config, **options)))
+        dest = folder / f"{name}.exr"
+        reply = subprocess.run(
+            [
+                CLI, "render", model, "--photo", preset,
+                "--width", "32", "--spp", "32", "--workers", "1", "--out", dest,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if not success:
+            assert reply.returncode != 0 and not dest.exists(), reply
+            return
+        assert reply.returncode == 0, reply.stderr
+        return dest.read_bytes()
+
+    raw = material_frame("omitted")
+    options = dict(energy=True, metal_edge=1, glass_rough=0.45, dispersion=1)
+    assert raw == material_frame("zero", **dict.fromkeys(options, 0))
+    for key, value in options.items():
+        assert raw != material_frame(key, **{key: value}), key
+        for invalid in (-0.1, 1.1):
+            material_frame("rejected", False, **{key: invalid})
+    material_frame("fractional-energy", False, energy=0.5)
+    assert raw == material_frame("omitted-again")
+print("PASS Physical material extensions: independent pixel changes, ranges and raw default replay")
+
+
 # Oblique area light. The box lies between receiver and light, but not
 # between camera and receiver. Measure the shadow in the output itself.
 with tempfile.TemporaryDirectory() as tmp:

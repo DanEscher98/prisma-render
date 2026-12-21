@@ -41,6 +41,32 @@ struct Reader {
     return x;
   }
   V vec() { return {number(), number(), number()}; }
+  // Optional trailing "name value" pairs. Absent names keep the reference
+  // renderer bit for bit, so older recipes and checksums stay valid.
+  std::map<std::string, float> options;
+  void readOptions() {
+    std::string key;
+    while (input >> key) {
+      if (options.contains(key))
+        throw std::invalid_argument("repeated option " + key);
+      options[key] = number();
+    }
+    input.clear(std::ios::eofbit);
+  }
+  float option(const std::string &key, float fallback, float lo, float hi) {
+    auto it = options.find(key);
+    if (it == options.end())
+      return fallback;
+    float x = it->second;
+    options.erase(it);
+    if (!(x >= lo && x <= hi))
+      throw std::invalid_argument("option out of range: " + key);
+    return x;
+  }
+  void endOptions() {
+    if (!options.empty())
+      throw std::invalid_argument("unknown option " + options.begin()->first);
+  }
   void end() {
     input >> std::ws;
     if (!input.eof())

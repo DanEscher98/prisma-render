@@ -2,8 +2,8 @@
 #include "photo.hpp"
 
 namespace workbench {
-// Per-pixel second moment from the same ray samples, plus an independent
-// pinhole guide. Filtering is optional and never applied to linear EXR.
+// Edge-stopping filter with an independent pinhole guide. Filtering is optional and never applied
+// to linear EXR.
 struct Develop {
   struct Guide {
     V normal;
@@ -13,11 +13,14 @@ struct Develop {
   int w;
   std::vector<Guide> guides;
   explicit Develop(int width) : w(width), guides(w * w) {}
-  void add(int x, int y, V radiance) {
-    guides[y * w + x].variance += sq(photo::luma(vmin(radiance, 10)));
-  }
-  void filter(Frame &frame, int spp, int workers, const PhotoSet &set, const Lens &pinhole) {
-    auto &colors = frame.linear;
+  // `spread` is the variance of each pixel mean. With `albedo`, light is
+  // filtered apart from surface colour, so printed and veined detail survives.
+  void filter(std::vector<V> &colors, const std::vector<float> &spread, std::vector<V> albedo,
+              int workers, const PhotoSet &set, const Lens &pinhole) {
+    for (size_t i = 0; i < albedo.size(); ++i) {
+      albedo[i] = vmax(albedo[i], .02f);
+      colors[i] = colors[i] / albedo[i];
+    }
     detail::parallelRows(w, workers, [&](int y) {
       for (int x = 0; x < w; ++x) {
         int i = y * w + x;
@@ -34,7 +37,7 @@ struct Develop {
           a.normal = ground;
         else
           a.normal = {0, 0, 1};
-        a.variance = max(0.f, a.variance / spp - sq(photo::luma(colors[i]))) / max(spp - 1, 1);
+        a.variance = albedo.empty() ? spread[i] : spread[i] / sq(photo::luma(albedo[i]));
       }
     });
     std::vector<V> buffer(colors.size());
@@ -69,6 +72,8 @@ struct Develop {
       });
       colors.swap(buffer);
     }
+    for (size_t i = 0; i < albedo.size(); ++i)
+      colors[i] = colors[i] * albedo[i];
   }
 };
 } // namespace workbench

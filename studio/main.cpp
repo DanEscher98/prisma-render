@@ -1,5 +1,6 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
-#include "develop.hpp"
+#include "film.hpp"
+#include "photo_gpu.hpp"
 #include "../examples/compute/stream.hpp"
 #include <bit>
 #include <iomanip>
@@ -50,7 +51,20 @@ static Vapor vaporSettings(Reader &r) {
   return config;
 }
 
-static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic) {
+// The denoiser guide is a pinhole, so its edges ignore the aperture.
+static Lens pinhole(const PhotoSet &set, V eye, V target, float fov) {
+  return {eye, target, set.focal ? 2 * atanf(18 / set.focal) * 180 / pi : fov};
+}
+
+static void sendLinear(const Frame &frame) {
+  static_assert(sizeof(V) == 12);
+  const auto bytes = frame.linear.size() * sizeof(V);
+  std::cout << "data " << bytes << '\n';
+  std::cout.write(reinterpret_cast<const char *>(frame.linear.data()), bytes);
+}
+
+static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
+                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
   int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
@@ -62,39 +76,36 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     r.end();
   Lens lens =
       set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
-  std::unique_ptr<Lighting> studio;
-  if (!set)
-    studio = std::make_unique<Lighting>(scene, bg, light);
-  std::unique_ptr<Develop> develop;
-  if (set && set->denoise && !linear && spp > 1)
-    develop = std::make_unique<Develop>(w);
-  auto frame =
-      integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &s) {
-        auto ray = lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s);
-        if (set) {
-          V L = set->trace(ray, s, vapor);
-          if (develop)
-            develop->add(x, y, L);
-          return L;
-        }
-        return studio->shade(ray, s, depth, vapor);
-      });
-  if (develop) {
-    Lens guide(eye * .01f, target * .01f, set->focal ? 2 * atanf(18 / set->focal) * 180 / pi : fov);
-    develop->filter(frame, spp, workers ? workers : defaultWorkers(), *set, guide);
+  workers = workers ? workers : defaultWorkers();
+  Frame frame;
+  if (set) {
+    const Lens guide = pinhole(*set, eye * .01f, target * .01f, fov);
+    std::optional<Film> single;
+    auto &film = shutter ? *shutter : single;
+    if (!film)
+      film.emplace();
+    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor);
+    if (!result) {
+      std::cout << "ok slice\n";
+      return;
+    }
+    frame = std::move(*result);
+    film.reset();
+  } else {
+    Lighting studio(scene, bg, light);
+    frame = integrate(w, spp, workers, [&](int x, int y, const Samples &s) {
+      return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s), s, depth, vapor);
+    });
   }
-  if (linear) {
-    static_assert(sizeof(V) == 12);
-    const auto bytes = frame.linear.size() * sizeof(V);
-    std::cout << "data " << bytes << '\n';
-    std::cout.write(reinterpret_cast<const char *>(frame.linear.data()), bytes);
-    return;
-  }
+  if (linear)
+    return sendLinear(frame);
+  if (set)
+    return send(set->look.develop(std::move(frame.linear), w));
   std::vector<char> data;
   data.reserve(w * w * 3);
   for (auto v : frame.linear)
     for (int k = 0; k < 3; k++)
-      data.push_back(char(set ? photo::film(v[k] * set->exposure) : printChannel(v[k])));
+      data.push_back(char(printChannel(v[k])));
   send(data);
 }
 
@@ -128,10 +139,44 @@ static void gpu(const Scene &scene, Reader &r) {
   std::cout.write(reinterpret_cast<const char *>(stream.words.data()), n);
 }
 
+// Denoise and develop float32 sample sums returned by Dawn like a CPU frame.
+static void photoDevelop(const Scene &scene, Reader &r) {
+  int w = r.count(2048), spp = r.count(256), linear = r.count(1);
+  if (w < 1 || spp < 1)
+    throw std::invalid_argument("invalid Photoreal develop parameters");
+  // Take the fixed-length body first: a live session must stay in step.
+  std::vector<std::array<float, 4>> values(size_t(w) * w);
+  if (!std::cin.read(reinterpret_cast<char *>(values.data()), values.size() * 16))
+    throw std::runtime_error("short Photoreal input");
+  V eye = r.vec() * .01f, target = r.vec() * .01f;
+  (void)r.vec();
+  float fov = r.number();
+  (void)r.number();
+  (void)vaporSettings(r);
+  PhotoSet set(scene, r);
+  auto frame =
+      Film().adopt(values, w, spp, linear, defaultWorkers(), set, pinhole(set, eye, target, fov));
+  linear ? sendLinear(frame) : send(set.look.develop(std::move(frame.linear), w));
+}
+
+static void photoGpu(const Scene &scene, Reader &r) {
+  V eye = r.vec() * .01f, target = r.vec() * .01f;
+  (void)r.vec(); // Fast backdrop, unused by PhotoSet.
+  float fov = r.number();
+  (void)r.number(); // Fast light angle.
+  auto vapor = vaporSettings(r);
+  PhotoSet set(scene, r);
+  PhotoPacket packet(set, eye, target, fov, vapor);
+  auto n = packet.words.size() * sizeof(uint32_t);
+  std::cout << "data " << n << '\n';
+  std::cout.write(reinterpret_cast<const char *>(packet.words.data()), n);
+}
+
 int main() {
   std::ios::sync_with_stdio(false);
   std::cout << std::setprecision(9);
   Scene scene;
+  std::optional<Film> shutter;
   std::string line;
   while (std::getline(std::cin, line)) {
     try {
@@ -152,10 +197,21 @@ int main() {
         auto local = makeShape(r);
         r.end();
         geometryBytes(local);
-      } else if (scene.objects.empty())
+      } else if (command == "photo-cancel") {
+        r.end();
+        shutter.reset();
+        std::cout << "ok canceled\n";
+      } else if (scene.objects.empty()) {
         throw std::invalid_argument("no scene");
-      else if (command == "gpu")
+      } else if (command == "photo-slice" || command == "photo-slice-linear") {
+        int index = r.count(255), count = r.count(256);
+        pixels(scene, r, command == "photo-slice-linear", true, &shutter, index, count);
+      } else if (command == "gpu")
         gpu(scene, r);
+      else if (command == "photo-gpu")
+        photoGpu(scene, r);
+      else if (command == "photo-develop")
+        photoDevelop(scene, r);
       else if (command == "pixels" || command == "linear")
         pixels(scene, r, command == "linear", false);
       else if (command == "photo-linear" || command == "photo-pixels")
@@ -180,6 +236,7 @@ int main() {
       } else
         throw std::invalid_argument("unknown command");
     } catch (const std::exception &e) {
+      shutter.reset();
       std::cout << "error " << e.what() << '\n';
     }
     std::cout.flush();
