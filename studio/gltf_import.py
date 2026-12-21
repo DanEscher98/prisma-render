@@ -42,6 +42,7 @@ import wire  # noqa: E402
 SCENE_WIRE_MAGIC = b"PWS1"
 FLAG_ENCODED_IMAGE = 1 << 8
 
+PUNCTUAL = "KHR_lights_punctual"
 GLB_MAGIC = b"glTF"
 GLB_CHUNK_JSON = 0x4E4F534A
 GLB_CHUNK_BIN = 0x004E4942
@@ -620,6 +621,14 @@ class LightIR:
 
 
 @dataclass
+class PunctualNodeIR:
+    # Original node and light indices keep shared definitions and ancestors distinct.
+    parent: int | None
+    local: dict[str, Any]
+    light: int | None
+
+
+@dataclass
 class JointIR:
     name: str
     parent: int
@@ -689,6 +698,11 @@ class SceneIR:
     warnings: list[str] = field(default_factory=list)
     extensions_used: list[str] = field(default_factory=list)
 
+    # Static glTF interchange only. The PRMW v1 LightBatch has a different model.
+    punctual_lights: dict[int, dict[str, Any]] = field(default_factory=dict)
+    punctual_nodes: dict[int, PunctualNodeIR] = field(default_factory=dict)
+    punctual_required: bool = False
+
     def unique_triangles(self) -> int:
         return sum(len(g.indices) // 3 for g in self.geometries)
 
@@ -732,7 +746,7 @@ class SceneIR:
             "materials": len(self.materials),
             "textures": len(self.textures),
             "cameras": len(self.cameras),
-            "lights": len(self.lights),
+            "lights": len(self.lights) + sum(n.light is not None for n in self.punctual_nodes.values()),
             "skeletons": len(self.skeletons),
             "animations": len(self.animations),
             "transform_tracks": sum(len(a.transform_tracks) for a in self.animations),
@@ -1262,6 +1276,73 @@ def _triangulate(raw_indices: list[int], mode: int, vertex_count: int) -> list[i
     return []
 
 
+def _punctual_definition(light: Any) -> dict[str, Any]:
+    def number(v: Any) -> bool:
+        return type(v) in (int, float) and math.isfinite(v)
+
+    _require(isinstance(light, dict), "expected punctual light object")
+    _require(isinstance(light.get("name", ""), str), "invalid light name")
+    kind = light.get("type")
+    _require(kind in ("point", "spot", "directional"), "invalid punctual light type")
+    color = light.get("color", [1, 1, 1])
+    _require(
+        isinstance(color, list) and len(color) == 3 and all(number(c) and 0 <= c <= 1 for c in color),
+        "invalid light color",
+    )
+    intensity = light.get("intensity", 1)
+    _require(number(intensity) and intensity >= 0, "invalid light intensity")
+    result = {k: light[k] for k in ("name", "type", "color", "intensity") if k in light}
+    if "range" in light and kind != "directional":
+        distance = light["range"]
+        _require(number(distance) and distance > 0, "invalid light range")
+        result["range"] = distance
+    if kind == "spot":
+        spot = light.get("spot")
+        _require(isinstance(spot, dict), "expected spot light parameters")
+        inner = spot.get("innerConeAngle", 0)
+        outer = spot.get("outerConeAngle", math.pi / 4)
+        _require(
+            number(inner) and number(outer) and 0 <= inner < outer <= math.pi / 2,
+            "invalid spot cone angles",
+        )
+        result["spot"] = {k: spot[k] for k in ("innerConeAngle", "outerConeAngle") if k in spot}
+    return result
+
+
+def _load_punctual_lights(
+    scene: SceneIR, doc: dict[str, Any], active: set[int], parent_of: dict[int, int]
+) -> None:
+    # Flattening a rotated child under nonuniform scale can yield a shear matrix
+    # that glTF forbids. Keep the local transform chain without duplicating meshes.
+    nodes = doc.get("nodes", [])
+    extension = doc.get("extensions", {}).get(PUNCTUAL, {})
+    _require(isinstance(extension, dict), "invalid punctual lights extension")
+    lights = extension.get("lights", [])
+    _require(isinstance(lights, list), "expected punctual lights array")
+    scene.punctual_required = PUNCTUAL in doc.get("extensionsRequired", [])
+    for idx in active:
+        extensions = nodes[idx].get("extensions", {})
+        if PUNCTUAL not in extensions:
+            continue
+        ref = extensions[PUNCTUAL]
+        _require(isinstance(ref, dict), "invalid punctual light reference")
+        lid = ref.get("light")
+        _require(type(lid) is int and 0 <= lid < len(lights), "invalid punctual light index")
+        if lid not in scene.punctual_lights:
+            scene.punctual_lights[lid] = _punctual_definition(lights[lid])
+        node = idx
+        while node not in scene.punctual_nodes:
+            nd = nodes[node]
+            local = {k: nd[k] for k in ("name", "matrix", "translation", "rotation", "scale") if k in nd}
+            parent = parent_of.get(node)
+            _require(parent is None or parent in active, "light ancestor outside active scene")
+            scene.punctual_nodes[node] = PunctualNodeIR(parent, local, None)
+            if parent is None:
+                break
+            node = parent
+        scene.punctual_nodes[idx].light = lid
+
+
 def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     """Load a .gltf or .glb file into a SceneIR."""
     asset_path = Path(path)
@@ -1627,6 +1708,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     ident = _identity_mat4()
     for ridx in root_nodes:
         walk(ridx, ident)
+    _load_punctual_lights(scene, doc, visited, parent_of)
     # Also compute transforms for unreferenced nodes (e.g., skeleton joints).
     for nidx in range(len(node_defs)):
         if nidx not in visited and nidx not in parent_of:
@@ -1770,6 +1852,11 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             if t_node is None or t_path not in ("translation", "rotation", "scale", "weights"):
                 continue
             _require(0 <= t_node < len(node_defs), "animation target node out of range")
+            if t_node in scene.punctual_nodes and t_path != "weights":
+                scene.warnings.append(
+                    f"{PUNCTUAL}: animation[{aidx}] affects node[{t_node}].{t_path}, "
+                    "exporting affected lights at their static transforms"
+                )
             times = [float(v[0]) for v in reader.read_accessor(sampler["input"])]
             if times:
                 clip.duration = max(clip.duration, max(times))

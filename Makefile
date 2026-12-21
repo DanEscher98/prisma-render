@@ -116,6 +116,7 @@ check-assets: build/test-wire-scene
 	python3 tests/check_assets_gltf.py
 	python3 tests/check_gltf_occlusion.py
 	python3 tests/check_gltf_uvs.py
+	python3 tests/check_gltf_lights.py
 # === /assets-gltf ===
 
 # === physical-transport ===
