@@ -76,6 +76,7 @@ export class PersistentWebGpuRuntime {
     this.allowSoftware = Boolean(allowSoftware);
     this.backend = backend;
     this.gpuProvider = gpuProvider;
+    this.gpuOwner = null;
     this.usage = bufferUsage;
     this.mapMode = mapMode;
     this.runtimeKind = 'node-webgpu';
@@ -146,6 +147,9 @@ export class PersistentWebGpuRuntime {
     }
 
     this.device = await this.adapter.requestDevice();
+    // Node Dawn ties event processing to the object returned by create().
+    // Keep it alive through asynchronous rendering and readback.
+    this.gpuOwner = gpu;
     this.deviceInitCount += 1;
     this.coldInitMs = roundMs(t0);
 
@@ -874,6 +878,8 @@ export class PersistentWebGpuRuntime {
     this.textures = {};
     this.device?.destroy?.();
     this.device = null;
+    this.adapter = null;
+    this.gpuOwner = null;
   }
 }
 

@@ -352,6 +352,7 @@ const swFake = makeFakeGpu({ vendor: 'google', architecture: 'swiftshader', isFa
 const rejected = new PersistentWebGpuRuntime({ allowSoftware: false, gpuProvider: swFake.gpu, bufferUsage: swFake.usage, mapMode: swFake.mapMode });
 await assert.rejects(() => rejected.init(), /Software adapter rejected/);
 assert.equal(swFake.counts().deviceInits, 0);
+assert.equal(rejected.gpuOwner, null);
 
 // 2. Persistent reuse, dirty range uploads, 1 + 3 == 4 spp without reset, auto-reset on edit
 const fake = makeFakeGpu({ vendor: 'google', architecture: 'swiftshader', isFallbackAdapter: true });
@@ -400,7 +401,9 @@ assert.equal(st.pipeline_compile_count, 1);
 assert.equal(st.reused_device, true);
 assert.equal(st.reused_pipelines, true);
 assert.equal(st.is_software_adapter, true);
+assert.equal(rt.gpuOwner, fake.gpu);
 rt.destroy();
+assert.equal(rt.gpuOwner, null);
 console.log('OK');
 """
     out = run_node(script)
@@ -415,8 +418,8 @@ def check_live_webgpu_if_available() -> None:
         print("SKIP live WebGPU daemon test (neither Dawn node_modules nor Chromium installed in this environment)")
         return
 
-    # 1. Verify software adapter refusal without --allow-software
-    refused = subprocess.run(
+    # 1. Only software adapters require --allow-software.
+    probe = subprocess.run(
         ["node", str(DAEMON)],
         input='{"cmd":"init"}\n{"cmd":"shutdown"}\n',
         cwd=str(ROOT),
@@ -424,9 +427,14 @@ def check_live_webgpu_if_available() -> None:
         text=True,
         timeout=60,
     )
-    assert refused.returncode == 0, refused.stderr
-    lines = [json.loads(line) for line in refused.stdout.splitlines() if line.strip()]
-    assert lines[0]["ok"] is False, f"expected refusal without --allow-software, got {lines[0]}"
+    assert probe.returncode == 0, probe.stderr
+    lines = [json.loads(line) for line in probe.stdout.splitlines() if line.strip()]
+    assert len(lines) == 2 and lines[1].get("shutdown"), lines
+    initial = lines[0]
+    if initial["ok"]:
+        assert initial["is_software_adapter"] is False and initial["timing_valid_for_hardware"] is True
+    else:
+        assert "Software adapter rejected" in initial["error"], initial
 
     # 2. Verify full live WebGPU session with --allow-software
     cmds = [
@@ -452,7 +460,7 @@ def check_live_webgpu_if_available() -> None:
         text=True,
         timeout=90,
     )
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 0, (proc.returncode, proc.stderr, proc.stdout[-600:])
     res = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(res) == len(cmds), (len(res), len(cmds), proc.stdout)
     assert all(r["ok"] for r in res), res
@@ -465,7 +473,8 @@ def check_live_webgpu_if_available() -> None:
     st = res[11]
     assert st["reused_device"] is True and st["reused_pipelines"] is True
     assert st["device_init_count"] == 1 and st["pipeline_compile_count"] == 1
-    assert st["is_software_adapter"] is True and st["timing_valid_for_hardware"] is False
+    assert st["is_software_adapter"] is res[0]["is_software_adapter"]
+    assert st["timing_valid_for_hardware"] is (not st["is_software_adapter"])
     print(f"PASS live WebGPU daemon ({st['runtime']}, software={st['is_software_adapter']}, 1+3==4 sha256={res[8]['sha256'][:12]}...)")
 
 
