@@ -129,3 +129,15 @@ check-film: build/test-film build/bench-temporal
 	./build/test-film
 	python3 tests/check_film.py
 # === /film-reconstruction ===
+
+# === geometry-animation ===
+build/test-geoanim: tests/geoanim.cpp include/prisma/curves.hpp include/prisma/deform.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+build/bench-geoanim: benchmarks/geoanim/geoanim_bench.cpp include/prisma/curves.hpp include/prisma/deform.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-geoanim
+check-geoanim: build/test-geoanim build/bench-geoanim
+	python3 tests/check_geoanim.py
+# === /geometry-animation ===
