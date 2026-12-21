@@ -242,6 +242,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
             return None
         info: dict[str, Any] = {"index": tex_id_to_idx[tid]}
         tex = tex_id_to_ir[tid]
+        if tex.tex_coord:
+            info["texCoord"] = tex.tex_coord
         if tex.has_uv_transform:
             info["extensions"] = {
                 "KHR_texture_transform": {
@@ -250,6 +252,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
                     "rotation": tex.uv_rotation,
                 }
             }
+            if tex.tex_coord_override is not None:
+                info["extensions"]["KHR_texture_transform"]["texCoord"] = tex.tex_coord_override
             extensions_used.add("KHR_texture_transform")
         return info
 
@@ -372,8 +376,11 @@ def export_scene_glb(scene: SceneIR) -> bytes:
         if len(g.normals) == len(g.positions):
             norm_list = [_norm3(n) for n in g.normals]
             attrs["NORMAL"] = pack_vec_accessor(norm_list, "VEC3", target=34962)
-        if len(g.uvs) == len(g.positions):
-            attrs["TEXCOORD_0"] = pack_vec_accessor(g.uvs, "VEC2", target=34962)
+        if g.uvs or g.extra_uvs:
+            for index, coords in enumerate((g.uvs, *g.extra_uvs)):
+                if len(coords) != len(g.positions):
+                    raise ValueError(f"TEXCOORD_{index} count mismatch")
+                attrs[f"TEXCOORD_{index}"] = pack_vec_accessor(coords, "VEC2", target=34962)
         if len(g.tangents) == len(g.positions):
             # Ensure tangent xyz is unit length and w is ±1 for glTF validator.
             clean_t = []

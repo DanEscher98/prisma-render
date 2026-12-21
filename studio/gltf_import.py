@@ -6,7 +6,7 @@ Supports:
   SCALAR/VEC2/VEC3/VEC4/MAT2/MAT3/MAT4, normalized, byteStride, sparse accessors.
 - Primitive triangulation for TRIANGLES, TRIANGLE_STRIP, and TRIANGLE_FAN.
 - Vertex attributes: POSITION, NORMAL (auto-generated smooth/flat when missing),
-  TEXCOORD_0, TANGENT (vec4 with handedness), JOINTS_0, WEIGHTS_0, and morph targets.
+  TEXCOORD_n, TANGENT (vec4 with handedness), JOINTS_0, WEIGHTS_0, and morph targets.
 - Node hierarchies (matrix or TRS), cycle detection, cameras (perspective/orthographic),
   skins (inverseBindMatrices + joints), animations (STEP, LINEAR, CUBICSPLINE).
 - Textures (embedded/external PNG, JPEG, PPM; stdlib PNG & PPM decoder; sampler wrap/filter;
@@ -473,6 +473,8 @@ class TextureIR:
     uv_scale: tuple[float, float] = (1.0, 1.0)
     uv_rotation: float = 0.0
     has_uv_transform: bool = False
+    tex_coord: int = 0
+    tex_coord_override: int | None = None
 
 
 @dataclass
@@ -549,6 +551,8 @@ class GeometryIR:
     morph_targets: list[MorphTargetIR] = field(default_factory=list)
     bounds_min: tuple[float, float, float] = (0.0, 0.0, 0.0)
     bounds_max: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    # glTF TEXCOORD_1 and up. The PRMW v1 wire format carries only uvs.
+    extra_uvs: list[list[tuple[float, float]]] = field(default_factory=list)
 
     def compute_bounds(self) -> None:
         if not self.positions:
@@ -1315,6 +1319,9 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     tex_defs = doc.get("textures", [])
     sampler_defs = doc.get("samplers", [])
     tex_cache: dict[tuple[Any, ...], int] = {}
+    # Each primitive must provide all sets referenced by its material, including
+    # the fallback coordinates for clients without KHR_texture_transform.
+    material_uvs: list[set[int]] = []
 
     def get_texture(tex_info: dict[str, Any] | None, color_space: int) -> int:
         if not isinstance(tex_info, dict) or "index" not in tex_info:
@@ -1327,7 +1334,15 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         off = tuple(float(x) for x in ext_tt.get("offset", (0.0, 0.0))) if has_tt else (0.0, 0.0)
         scl = tuple(float(x) for x in ext_tt.get("scale", (1.0, 1.0))) if has_tt else (1.0, 1.0)
         rot = float(ext_tt.get("rotation", 0.0)) if has_tt else 0.0
-        key = (tidx, color_space, has_tt, off, scl, rot)
+        coord = tex_info.get("texCoord", 0)
+        _require(type(coord) is int and coord >= 0, "invalid texture texCoord")
+        override = None
+        if has_tt and "texCoord" in ext_tt:
+            override = ext_tt["texCoord"]
+            _require(type(override) is int and override >= 0, "invalid KHR_texture_transform texCoord")
+            material_uvs[-1].add(override)
+        material_uvs[-1].add(coord)
+        key = (tidx, color_space, has_tt, off, scl, rot, coord, override)
         if key in tex_cache:
             return tex_cache[key]
         img_idx = tdef.get("source")
@@ -1365,6 +1380,8 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
                 uv_scale=(scl[0], scl[1]),
                 uv_rotation=rot,
                 has_uv_transform=has_tt,
+                tex_coord=coord,
+                tex_coord_override=override,
             )
         )
         tex_cache[key] = tid
@@ -1400,6 +1417,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             extensions_seen=sorted(exts.keys()),
         )
         # Textures
+        material_uvs.append(set())
         mat.base_color_tex = get_texture(pbr.get("baseColorTexture"), COLOR_SRGB)
         mr_tex = get_texture(pbr.get("metallicRoughnessTexture"), COLOR_LINEAR)
         mat.metallic_tex = mr_tex
@@ -1486,18 +1504,24 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             if not indices:
                 continue
 
+            # Split every UV stream in the same triangle order as flat normals,
+            # before _generate_normals replaces the source indices.
+            uv_sets = []
+            for i in range(sum(name.startswith("TEXCOORD_") for name in attrs)):
+                name = f"TEXCOORD_{i}"
+                _require(name in attrs, f"missing {name} in consecutive UV sets")
+                coords = reader.read_accessor(attrs[name])
+                _require(len(coords) == len(positions), f"{name} count mismatch")
+                _require(len(coords[0]) == 2, f"{name} must be VEC2")
+                values = [(float(u), float(v)) for u, v in coords]
+                uv_sets.append([values[j] for j in indices] if flat_normals else values)
+
             normals: list[tuple[float, float, float]] = []
             if "NORMAL" in attrs and not flat_normals:
                 normals = [_normalize_vec3((float(v[0]), float(v[1]), float(v[2]))) for v in reader.read_accessor(attrs["NORMAL"])]
                 _require(len(normals) == len(positions), "NORMAL count mismatch")
             else:
                 positions, normals, indices = _generate_normals(positions, indices, flat=flat_normals)
-
-            uvs: list[tuple[float, float]] = []
-            if "TEXCOORD_0" in attrs and not flat_normals:
-                uvs = [(float(v[0]), float(v[1])) for v in reader.read_accessor(attrs["TEXCOORD_0"])]
-                if len(uvs) != len(positions):
-                    uvs = []
 
             tangents: list[tuple[float, float, float, float]] = []
             if "TANGENT" in attrs and not flat_normals:
@@ -1534,7 +1558,8 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
                 positions=positions,
                 normals=normals,
                 indices=indices,
-                uvs=uvs,
+                uvs=uv_sets[0] if uv_sets else [],
+                extra_uvs=uv_sets[1:],
                 tangents=tangents,
                 joints=joints,
                 weights=weights,
@@ -1545,6 +1570,9 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             mat_id = (int(prim["material"]) + 1) if "material" in prim else 0
             if mat_id > len(scene.materials):
                 raise GltfError(f"primitive material index out of range: {prim['material']}")
+            if mat_id > 0:
+                for channel in material_uvs[mat_id - 1]:
+                    _require(channel < len(uv_sets), f"material references missing TEXCOORD_{channel}")
             prim_map[(mesh_idx, prim_idx)] = (gid, mat_id, default_weights)
 
     # 4. Node hierarchy, local/world matrices, cameras, instances
