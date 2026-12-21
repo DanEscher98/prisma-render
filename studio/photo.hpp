@@ -167,14 +167,17 @@ struct PhotoSet {
     auto sample = [&](V d, float t, const V *panel, float pdf) {
       if (dot(d, g) <= 0 || pdf <= 0)
         return;
-      auto f = bsdf.eval(d);
-      if (f.pdf <= 0)
+      // Reject occlusion before paying for the full scattering evaluation.
+      if (dot(d, bsdf.n) <= 0 || bsdf.wo.z <= 0)
         return;
       Ray shadow{o, d};
       if (plane(shadow) < t || mesh->trace<true>(shadow, visible, t).id >= 0)
         return;
       float near = t - eps, dummy = 0;
       if (emitter(shadow, near, dummy) >= 0)
+        return;
+      auto f = bsdf.eval(d);
+      if (f.pdf <= 0)
         return;
       // Only project an environment direction into the panorama if visible.
       V light = panel ? *panel : sky(d, dummy);

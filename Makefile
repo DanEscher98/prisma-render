@@ -1,4 +1,7 @@
-CXXFLAGS ?= -std=c++20 -O3 -ffp-contract=off -Wall -Wextra -Wpedantic
+# Build for the CPU that will render. The eight-wide BVH needs AVX2; other CPUs
+# keep the SSE2, NEON or scalar path. Use `make ARCH=` for a portable binary.
+ARCH ?= $(shell $(CXX) -march=native -x c++ -E /dev/null >/dev/null 2>&1 && echo -march=native)
+CXXFLAGS ?= -std=c++20 -O3 -ffp-contract=off -fno-math-errno $(ARCH) -Wall -Wextra -Wpedantic
 HEADERS := $(wildcard include/prisma/*.hpp)
 EX := examples/berry-pop
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "math.hpp"
+#include "wide.hpp"
 #include <limits>
 #if defined(__SSE2__)
 #include <emmintrin.h>
@@ -229,6 +230,95 @@ class Mesh {
     return {box, index, 0, a.mask | b.mask};
   }
 
+#if defined(__AVX2__)
+  wide::Tree wide;
+  struct Span {
+    Box box;
+    Link link;
+    int from, to;
+    bool leaf() const { return link.index < 0 || to - from <= 8; }
+  };
+  // Triangles of a subtree are contiguous, so any small subtree is one pack.
+  int widen(const Span &root) {
+    int at = int(wide.nodes.size());
+    wide.nodes.emplace_back();
+    std::array<Span, 8> kids;
+    int count = 0;
+    auto open = [&](const Span &s, Span *out) {
+      const auto &b = branches[s.link.index];
+      int middle = b.child[1].index;
+      while (middle >= 0)
+        middle = branches[middle].child[0].index;
+      middle = ~middle;
+      for (int i = 0; i < 2; ++i) {
+        auto point = [&](int j) { return V{b.slab[0][j], b.slab[1][j], b.slab[2][j]}; };
+        out[i] = {{point(i), point(i + 2)}, b.child[i], i ? middle : s.from, i ? s.to : middle};
+      }
+    };
+    if (root.leaf())
+      kids[count++] = root;
+    else {
+      Span pair[2];
+      open(root, pair);
+      kids[0] = pair[0];
+      kids[1] = pair[1];
+      count = 2;
+      while (count < 8) {
+        int pick = -1;
+        for (int i = 0; i < count; ++i)
+          if (!kids[i].leaf() && (pick < 0 || kids[i].box.area() > kids[pick].box.area()))
+            pick = i;
+        if (pick < 0)
+          break;
+        open(kids[pick], pair);
+        kids[pick] = pair[0];
+        kids[count++] = pair[1];
+      }
+    }
+    wide::Node node;
+    for (int i = 0; i < 8; ++i) {
+      bool used = i < count;
+      for (int k = 0; k < 3; ++k) {
+        node.lo[k][i] = used ? kids[i].box.lo[k] : 1e20f;
+        node.hi[k][i] = used ? kids[i].box.hi[k] : -1e20f;
+      }
+      node.mask[i] = used ? kids[i].link.mask : 0;
+      node.child[i] = 0;
+      if (!used)
+        continue;
+      if (!kids[i].leaf()) {
+        node.child[i] = widen(kids[i]);
+        continue;
+      }
+      node.child[i] = ~int(wide.packs.size());
+      for (int from = kids[i].from; from < kids[i].to; from += 8) {
+        wide::Pack p{};
+        p.first = from;
+        p.more = max(0, kids[i].to - from - 1) / 8;
+        for (int j = 0; j < min(8, kids[i].to - from); ++j) {
+          const auto &t = tri[from + j];
+          for (int k = 0; k < 3; ++k) {
+            p.a[k][j] = t.a[k];
+            p.ab[k][j] = t.ab[k];
+            p.ac[k][j] = t.ac[k];
+          }
+          p.mask[j] = t.mask;
+        }
+        wide.packs.push_back(p);
+      }
+    }
+    wide.nodes[at] = node;
+    return at;
+  }
+#endif
+  void widen() {
+#if defined(__AVX2__)
+    wide.nodes.clear();
+    wide.packs.clear();
+    widen({root.box, link(root), 0, int(tri.size())});
+#endif
+  }
+
 public:
   std::vector<Vertex> points;
   std::vector<Face> faces;
@@ -284,12 +374,14 @@ public:
       faces[i] = data[i].face;
       updateTriangle(i);
     }
+    widen();
   }
   // Same topology, new vertex positions. A full build can improve traversal
   // after large deformations, but is unnecessary for a rigid turntable.
   void refit() {
     bounds();
     root = refitNode(link(root).index);
+    widen();
   }
   const Box &bounds() const {
     if (tri.empty() || tri.size() != faces.size())
@@ -326,26 +418,30 @@ public:
     auto inverse = [](float x) { return abs(x) > 1e-18f ? 1 / x : copysignf(1e18f, x); };
     V inv{inverse(ray.d.x), inverse(ray.d.y), inverse(ray.d.z)};
     Hit hit{tmax};
+    if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
+      return hit;
+#if defined(__AVX2__)
+    wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id);
+    return hit;
+#else
     struct Entry {
       int node;
       float near;
     };
     Entry stack[52];
     int top = 0;
-    if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
-      return hit;
     Slabs slabs{ray.o, inv};
     stack[top++] = {link(root).index, 0};
     while (top) {
       auto entry = stack[--top];
-      if (entry.near >= hit.t)
+      if (entry.near > hit.t)
         continue;
       int index = entry.node;
       while (index >= 0) {
         const auto &branch = branches[index];
         auto d = slabs.near(branch);
-        bool a = d[0] < hit.t && (branch.child[0].mask & select);
-        bool b = d[1] < hit.t && (branch.child[1].mask & select);
+        bool a = d[0] <= hit.t && (branch.child[0].mask & select);
+        bool b = d[1] <= hit.t && (branch.child[1].mask & select);
         if (!a && !b)
           break;
         if (a && b) {
@@ -374,7 +470,8 @@ public:
         if (v < 0 || u + v > 1)
           continue;
         float dist = dot(t.ac, q) * d;
-        if (dist <= eps || dist >= hit.t)
+        // Equal distances resolve to the lowest index, whatever the tree order.
+        if (dist <= eps || dist > hit.t || (dist == hit.t && j >= hit.id))
           continue;
         hit = {dist, u, v, j};
         if constexpr (any)
@@ -382,6 +479,7 @@ public:
       }
     }
     return hit;
+#endif
   }
   V normal(Hit h) const {
     auto f = faces[h.id];
