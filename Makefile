@@ -164,3 +164,22 @@ check-geoanim: build/test-geoanim build/bench-geoanim
 check-editor: build/studio
 	python3 tests/check_editor.py
 # === /studio-interactive ===
+
+# === photoreal-animation ===
+.PHONY: check-animation
+check-animation: build/studio
+	python3 tests/check_animation.py
+# === /photoreal-animation ===
+
+# === engine-v3 ===
+build/test-engine: tests/engine.cpp studio/look.hpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+build/test-engine-portable: tests/engine.cpp studio/look.hpp $(HEADERS) | build
+	$(CXX) $(filter-out -march=native,$(CXXFLAGS)) -Iinclude -pthread $< -o $@
+
+.PHONY: check-engine
+check-engine: build/test-engine build/test-engine-portable build/studio
+	./build/test-engine
+	./build/test-engine-portable
+	python3 tests/check_engine.py
+# === /engine-v3 ===

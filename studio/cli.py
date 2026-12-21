@@ -11,6 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from animation import CameraPath, frame_count, slice_times
 import export
 import photo
 from model import (
@@ -51,6 +52,16 @@ def save(path, body):
         finally:
             os.unlink(tmp.name)
     return dict(path=path, bytes=len(body))
+
+
+def vapor_settings(plume, t):
+    fields(plume, "base height density", "seconds")
+    return [
+        *vector(plume["base"]),
+        number(plume["height"], 1, 5000),
+        number(plume["density"], 0, 10),
+        number(plume.get("seconds", t), 0, 3600),
+    ]
 
 
 def edit(data, edits):
@@ -111,9 +122,20 @@ class Session:
             raise OSError("worker terminated")
         return reply.split()[1:]
 
-    def update(self, data, t=0):
+    def update(self, data, t=0, *, skip_unchanged=False):
         start = now()
-        model = Model(data, t, getattr(self, "model", None), self.request)
+        previous = getattr(self, "model", None)
+        same_scene = skip_unchanged and previous is not None and previous.data is data
+        if same_scene and t == self.time:
+            return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
+        model = Model(data, t, previous, self.request)
+        # For a fixed document, its time changes only world-space transforms.
+        # Compare solids, since some non-rendered parents may move independently.
+        if same_scene and all(
+            model.world[node.name] == previous.world[node.name] for node in model.objects
+        ):
+            self.model, self.time = model, t
+            return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
         mode, ms, tri, unique, *bounds = self.request(model.command())
         self.model, self.time = model, t
         self.stats = dict(
@@ -160,7 +182,7 @@ class Session:
         )
 
     def action(self, cmd):
-        fields(cmd, "", "set time inspect export render preview save")
+        fields(cmd, "", "set time inspect export render preview save animate")
         require(
             cmd and (len(cmd) == 1 or set(cmd) == {"set", "time"}),
             "one action per request",
@@ -190,6 +212,8 @@ class Session:
             start = now()
             result = save(path, writer(self.model, lambda i: self.request(f"mesh {i}")))
             return dict(**result, export_ms=elapsed(start))
+        if "animate" in cmd:
+            return self.animate(cmd["animate"])
         draft = "preview" in cmd
         opts = cmd["preview" if draft else "render"]
         fields(
@@ -243,14 +267,7 @@ class Session:
         require(not (gpu and linear), "EXR needs CPU linear pixels")
         vapor = [0, 0, 0, 1, 0, 0]
         if "vapor" in opts:
-            plume = opts["vapor"]
-            fields(plume, "base height density", "seconds")
-            vapor = [
-                *vector(plume["base"]),
-                number(plume["height"], 1, 5000),
-                number(plume["density"], 0, 10),
-                number(plume.get("seconds", self.time), 0, 3600),
-            ]
+            vapor = vapor_settings(opts["vapor"], self.time)
         camera = [*self.model.camera, *vapor]
         start = now()
         meta = {"backend": "cpu"}
@@ -312,6 +329,91 @@ class Session:
             total_ms=None if meta.get("fallback") else elapsed(start),
         )
 
+    def animate(self, opts):
+        begin = now()
+        fields(opts, "out photo start end fps width spp", "shutter slices workers camera vapor")
+        start, end = (number(opts[k], 0, 3600) for k in ("start", "end"))
+        require(start < end, "start must be before end")
+        fps = number(opts["fps"], 0.001, 1000)
+        shutter = number(opts.get("shutter", 0.5), 0, 1)
+        slices = count(opts.get("slices", 8))
+        w = count(opts["width"], 1, 4096)
+        spp = count(opts["spp"])
+        workers = count(opts.get("workers", 0), 0, 128)
+        require(spp % slices == 0, "spp must be divisible by slices")
+        extra = list(photo.settings(opts["photo"], self.model.materials))
+        camera = CameraPath(opts["camera"]) if "camera" in opts else None
+        vapor = [0, 0, 0, 1, 0, 0]
+        if "vapor" in opts:
+            vapor = vapor_settings(opts["vapor"], start)
+        timed_vapor = "vapor" in opts and "seconds" not in opts["vapor"]
+        path = opts["out"]
+        require(isinstance(path, str) and path, "expected output directory")
+        folder = Path(path)
+        require(not folder.is_symlink(), "animation output must be a directory, not a symlink")
+        folder.mkdir(parents=True, exist_ok=True)
+        require(not any(folder.iterdir()), "animation output directory must be empty")
+
+        data, prior_time = self.model.data, self.time
+        pending = False
+        frames = frame_count(start, end, fps)
+        total_update = total_render = 0
+        try:
+            for frame in range(frames):
+                center = start + frame / fps
+                started = now()
+                update_ms = render_ms = 0
+                for i, t in enumerate(slice_times(center, shutter / fps, slices)):
+                    update_ms += self.update(data, t, skip_unchanged=True)["update_ms"]
+                    lens = self.model.camera.copy()
+                    if camera:
+                        pose = camera.sample(t)
+                        lens[:6], lens[9] = pose[:6], pose[6]
+                    if timed_vapor:
+                        vapor[-1] = t
+                    started_render = now()
+                    pending = True
+                    rgb = self.request(
+                        tokens(["photo-slice", i, slices, w, spp, workers, 2,
+                                *lens, *vapor, *extra])
+                    )
+                    render_ms += elapsed(started_render)
+                    if i + 1 < slices:
+                        require(rgb == ["slice"], "expected shutter slice acknowledgement")
+                    else:
+                        require(isinstance(rgb, bytes) and len(rgb) == w * w * 3,
+                                "incomplete shutter pixels")
+                        pending = False
+                result = save(str(folder / f"frame-{frame:04d}.png"), export.png(w, rgb))
+                output(ok=True, event="frame", frame=frame, time=center, **result,
+                       update_ms=round(update_ms, 3), render_ms=round(render_ms, 3),
+                       total_ms=elapsed(started))
+                total_update += update_ms
+                total_render += render_ms
+        finally:
+            try:
+                if pending:
+                    self.request("photo-cancel")
+            finally:
+                restored = self.update(data, prior_time, skip_unchanged=True)
+        return dict(
+            event="animation",
+            backend="photoreal",
+            out=path,
+            frames=frames,
+            width=w,
+            spp=spp,
+            start=start,
+            end=end,
+            fps=fps,
+            shutter=shutter,
+            slices=slices,
+            update_ms=round(total_update, 3),
+            render_ms=round(total_render, 3),
+            restore_ms=restored["update_ms"],
+            total_ms=elapsed(begin),
+        )
+
 
 def benchmark(session, args):
     """Warm CPU frames, including encoding and a new file per run."""
@@ -366,6 +468,7 @@ def main():
         "export",
         "preview",
         "render",
+        "animate",
     ):
         p = jobs.add_parser(name, allow_abbrev=False)
         p.add_argument("scene")
@@ -380,6 +483,18 @@ def main():
             p.add_argument("--out", required=True)
         if name in ("preview", "render", "export", "inspect", "live", "benchmark"):
             p.add_argument("--time", type=float, default=0)
+        if name == "animate":
+            p.add_argument("--out", required=True)
+            p.add_argument("--photo", required=True, metavar="SETTINGS.json")
+            for key in ("start", "end", "fps"):
+                p.add_argument("--" + key, type=float, required=True)
+            for key in ("width", "spp"):
+                p.add_argument("--" + key, type=int, required=True)
+            p.add_argument("--shutter", type=float)
+            p.add_argument("--slices", type=int)
+            p.add_argument("--workers", type=int)
+            p.add_argument("--camera", metavar="PATH.json")
+            p.add_argument("--vapor", help="world-space vapor JSON (seconds default to slice time)")
         if name in ("preview", "render"):
             p.add_argument(
                 "--photo",
@@ -446,6 +561,17 @@ def main():
             status.update(benchmark(session, args))
         elif job == "export":
             status.update(session.action({"export": args.out}))
+        elif job == "animate":
+            opts = {
+                k: v for k, v in vars(args).items()
+                if k not in ("scene", "job") and v is not None
+            }
+            opts["photo"] = read(opts["photo"])
+            if "camera" in opts:
+                opts["camera"] = read(opts["camera"])
+            if "vapor" in opts:
+                opts["vapor"] = parse(opts["vapor"])
+            status = dict(setup_ms=status["update_ms"], **session.action({job: opts}))
         elif job in ("preview", "render"):
             opts = {
                 k: v

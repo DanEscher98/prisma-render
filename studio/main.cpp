@@ -1,6 +1,5 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
-#include "develop.hpp"
-#include "oidn.hpp"
+#include "film.hpp"
 #include "../examples/compute/stream.hpp"
 #include <bit>
 #include <iomanip>
@@ -51,7 +50,8 @@ static Vapor vaporSettings(Reader &r) {
   return config;
 }
 
-static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic) {
+static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
+                  std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
   int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
@@ -63,37 +63,27 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     r.end();
   Lens lens =
       set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
-  std::unique_ptr<Lighting> studio;
-  if (!set)
-    studio = std::make_unique<Lighting>(scene, bg, light);
-  std::unique_ptr<Develop> develop;
-  if (set && set->denoise && !set->neural && !linear && spp > 1)
-    develop = std::make_unique<Develop>(w);
-  std::vector<PhotoSet::Features> features(set && set->neural && !linear ? size_t(w) * w : 0);
-  if (!features.empty())
-    Oidn::shared(); // fail before the render, not after it
-  auto frame =
-      integrate(w, spp, workers ? workers : defaultWorkers(), [&](int x, int y, const Samples &key) {
-        const Samples s = set && (set->blue || set->seed) ? set->samples(key, x, y, spp) : key;
-        auto ray = lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s);
-        if (set) {
-          V L = set->trace(ray, s, vapor, features.empty() ? nullptr : &features[y * w + x]);
-          if (develop)
-            develop->add(x, y, L);
-          return L;
-        }
-        return studio->shade(ray, s, depth, vapor);
-      });
-  if (!features.empty()) {
-    std::vector<V> albedo, normal;
-    for (auto &f : features) {
-      albedo.push_back(vmin(f.albedo / float(spp), 1));
-      normal.push_back(f.normal / float(spp));
-    }
-    Oidn::shared().filter(frame.linear, albedo, normal, w, workers ? workers : defaultWorkers());
-  } else if (develop) {
+  workers = workers ? workers : defaultWorkers();
+  Frame frame;
+  if (set) {
+    // The denoiser guide is a pinhole, so its edges ignore the aperture.
     Lens guide(eye * .01f, target * .01f, set->focal ? 2 * atanf(18 / set->focal) * 180 / pi : fov);
-    develop->filter(frame, spp, workers ? workers : defaultWorkers(), *set, guide);
+    std::optional<Film> single;
+    auto &film = shutter ? *shutter : single;
+    if (!film)
+      film.emplace();
+    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor);
+    if (!result) {
+      std::cout << "ok slice\n";
+      return;
+    }
+    frame = std::move(*result);
+    film.reset();
+  } else {
+    Lighting studio(scene, bg, light);
+    frame = integrate(w, spp, workers, [&](int x, int y, const Samples &s) {
+      return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s), s, depth, vapor);
+    });
   }
   if (linear) {
     static_assert(sizeof(V) == 12);
@@ -102,11 +92,13 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     std::cout.write(reinterpret_cast<const char *>(frame.linear.data()), bytes);
     return;
   }
+  if (set)
+    return send(set->look.develop(std::move(frame.linear), w));
   std::vector<char> data;
   data.reserve(w * w * 3);
   for (auto v : frame.linear)
     for (int k = 0; k < 3; k++)
-      data.push_back(char(set ? photo::film(v[k] * set->exposure) : printChannel(v[k])));
+      data.push_back(char(printChannel(v[k])));
   send(data);
 }
 
@@ -144,6 +136,7 @@ int main() {
   std::ios::sync_with_stdio(false);
   std::cout << std::setprecision(9);
   Scene scene;
+  std::optional<Film> shutter;
   std::string line;
   while (std::getline(std::cin, line)) {
     try {
@@ -164,9 +157,16 @@ int main() {
         auto local = makeShape(r);
         r.end();
         geometryBytes(local);
-      } else if (scene.objects.empty())
+      } else if (command == "photo-cancel") {
+        r.end();
+        shutter.reset();
+        std::cout << "ok canceled\n";
+      } else if (scene.objects.empty()) {
         throw std::invalid_argument("no scene");
-      else if (command == "gpu")
+      } else if (command == "photo-slice" || command == "photo-slice-linear") {
+        int index = r.count(255), count = r.count(256);
+        pixels(scene, r, command == "photo-slice-linear", true, &shutter, index, count);
+      } else if (command == "gpu")
         gpu(scene, r);
       else if (command == "pixels" || command == "linear")
         pixels(scene, r, command == "linear", false);
@@ -192,6 +192,7 @@ int main() {
       } else
         throw std::invalid_argument("unknown command");
     } catch (const std::exception &e) {
+      shutter.reset();
       std::cout << "error " << e.what() << '\n';
     }
     std::cout.flush();

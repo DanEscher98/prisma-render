@@ -1,5 +1,6 @@
 #pragma once
 #include "light.hpp"
+#include "look.hpp"
 #include "textures.hpp"
 
 namespace workbench {
@@ -11,9 +12,12 @@ struct PhotoSet {
   float gain, radius, rough, focal, stop, focus, exposure;
   V floor, front;
   float start, curve;
-  bool marble, denoise;
+  bool marble, denoise, energy, physical;
+  float metalEdge, glassRough, dispersion;
   int bounces;
-  bool blue = false, neural = false;
+  bool blue = false, neural = false, detail = false;
+  float noise = 0; // stop sampling a pixel below this visible error; 0 = never
+  Look look;
   uint32_t seed = 0;
   // What the camera sees first, averaged over the pixel: denoiser guides.
   struct Features {
@@ -61,6 +65,17 @@ struct PhotoSet {
     blue = r.option("sampler", 0, 0, 1) > 0;
     seed = uint32_t(r.option("seed", 0, 0, 65535));
     neural = r.option("oidn", 0, 0, 1) > 0;
+    detail = r.option("detail", 0, 0, 1) > 0;
+    noise = r.option("noise", 0, 0, 1);
+    look = {int(r.option("tonemap", 0, 0, 3)), exposure, r.option("glare", 0, 0, .5f)};
+    float flag = r.option("energy", 0, 0, 1);
+    if (flag != 0 && flag != 1)
+      throw std::invalid_argument("energy must be 0 or 1");
+    energy = flag == 1;
+    metalEdge = r.option("metal_edge", 0, 0, 1);
+    glassRough = r.option("glass_rough", 0, 0, 1);
+    dispersion = r.option("dispersion", 0, 0, 1);
+    physical = energy || metalEdge > 0 || glassRough > 0 || dispersion > 0;
     r.endOptions();
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
@@ -106,7 +121,8 @@ struct PhotoSet {
   Samples samples(Samples s, int x, int y, int spp) const {
     if (blue)
       return s.ordered(x, y, spp, seed);
-    s.pixel = hash32(s.pixel + 0x9e3779b9u * seed);
+    if (seed)
+      s.pixel = hash32(s.pixel + 0x9e3779b9u * seed);
     return s;
   }
   // A floor disc, optionally continued into a seamless paper sweep. The
@@ -176,6 +192,7 @@ struct PhotoSet {
     }
     return id;
   }
+  template <bool Physical>
   V direct(V o, V g, const photo::BSDF &bsdf, const photo::PathSamples &s) const {
     V sum;
     auto sample = [&](V d, float t, const V *panel, float pdf) {
@@ -190,7 +207,7 @@ struct PhotoSet {
       float near = t - eps, dummy = 0;
       if (emitter(shadow, near, dummy) >= 0)
         return;
-      auto f = bsdf.eval(d);
+      auto f = bsdf.template eval<Physical>(d);
       if (f.pdf <= 0)
         return;
       // Only project an environment direction into the panorama if visible.
@@ -215,10 +232,18 @@ struct PhotoSet {
     return sum;
   }
   V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr) const {
+    // Branch once per camera ray; the legacy instantiation has no per-hit
+    // material option tests or extra path dimensions.
+    return physical ? tracePath<true>(ray, sample, vapor, seen)
+                    : tracePath<false>(ray, sample, vapor, seen);
+  }
+  template <bool Physical>
+  V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen) const {
     Ray primary = ray;
     V result, weight(1);
     float prev = 0, first = 1e15f;
     Medium medium;
+    int channel = -1;
     for (int depth = 0; depth <= bounces; ++depth) {
       photo::PathSamples s{sample, depth};
       V groundNormal;
@@ -256,6 +281,26 @@ struct PhotoSet {
           if (dot(n, ray.d) >= 0)
             n = g;
           Medium next = front ? Medium{m.ior, (V(1) - m.color) * 2.f} : Medium{};
+          if constexpr (Physical) {
+            if (glassRough > 0 || dispersion > 0) {
+              // Glass never uses next-event estimation. Only refracted paths
+              // change the medium, and once assigned the RGB band persists.
+              auto event = photo::sampleGlass(
+                  ray.d, n, g, medium.ior, next.ior, glassRough, dispersion, channel,
+                  glassRough > 0 ? s.at(4) : 0, glassRough > 0 ? s.at(5) : 0, s.at(12),
+                  dispersion > 0 && channel < 0 ? s.at(6) : 0);
+              if (!(event.weight.x || event.weight.y || event.weight.z))
+                break;
+              weight = weight * event.weight;
+              if (event.transmitted) {
+                medium = {event.nextIor, next.absorption};
+                channel = event.channel;
+              }
+              ray = {p + g * (event.transmitted ? -2 * eps : 2 * eps), event.direction};
+              prev = 0; // The glass estimator has no competing light sample.
+              continue;
+            }
+          }
           auto split = dielectric(ray.d, n, medium.ior, next.ior);
           // A smooth shading normal can bend the ray to the wrong side of
           // the actual interface. In that case use the geometric normal.
@@ -277,17 +322,19 @@ struct PhotoSet {
       if (dot(n, ray.d) > -.0001f || dot(n, g) < .15f)
         n = g;
       photo::BSDF bsdf(n, axis, -ray.d, m.color, m.metal, m.rough, m.anisotropy, m.coat);
+      if constexpr (Physical)
+        bsdf.physical(m.color, m.metal, energy, metalEdge);
       if (seen) {
         seen->albedo += weight * m.color;
         seen->normal += n;
         seen = nullptr;
       }
       V origin = p + g * (2 * eps);
-      result += weight * direct(origin, g, bsdf, s);
+      result += weight * direct<Physical>(origin, g, bsdf, s);
       V d = bsdf.sample(s.at(10), s.at(11), s.at(12));
       if (dot(g, d) <= 0)
         break;
-      auto f = bsdf.eval(d);
+      auto f = bsdf.eval<Physical>(d);
       if (f.pdf <= 1e-12f)
         break;
       prev = f.pdf;
