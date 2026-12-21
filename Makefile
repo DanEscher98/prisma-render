@@ -101,3 +101,12 @@ build/test-wire-scene: tests/wire_scene.cpp include/prisma/wire_scene.hpp $(HEAD
 check-assets: build/test-wire-scene
 	python3 tests/check_assets_gltf.py
 # === /assets-gltf ===
+
+# === physical-transport ===
+build/test-openpbr: tests/openpbr.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-openpbr
+check-openpbr: build/test-openpbr
+	python3 tests/check_openpbr.py
+# === /physical-transport ===
