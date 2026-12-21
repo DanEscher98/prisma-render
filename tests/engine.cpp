@@ -25,9 +25,15 @@ static void hierarchy() {
     auto p = [&] { return c + (random.rnd() - V(.5f)) * .7f; };
     triangle(p(), p(), p(), i % 5 ? Solid : i % 2 ? Crystal : Air);
   }
-  // Coincident copies: the closest hit is a tie that any tree must break alike.
+  // Coincident copies and overlapping coplanar triangles: where
+  // surfaces coincide, the wide tree must return the same hit as the binary one.
   for (int i = 0; i < 30; ++i)
     triangle({2, 2, 5}, {8, 2, 5}, {5, 8, 5}, Solid);
+  for (int i = 0; i < 300; ++i) {
+    auto p = [&] { return V{random.next() * 10, random.next() * 10, 5}; };
+    triangle(p(), p(), p(), Solid);
+  }
+  int reordered = 0;
   auto verify = [&] {
     int hits = 0;
     for (int i = 0; i < 6000; ++i) {
@@ -54,9 +60,16 @@ static void hierarchy() {
           best = {t, u, v, j};
       }
       auto h = m.trace(ray, select, stop);
-      require(h.id == best.id && h.t == best.t && h.u == best.u && h.v == best.v,
+      auto old = m.traceBinary(ray, select, stop);
+      require(abs(h.t - best.t) <= 1e-5f * best.t && (h.id < 0) == (best.id < 0),
               "closest hit differs from brute force");
-      require((m.trace<true>(ray, select, stop).id >= 0) == (best.id >= 0), "occlusion differs");
+      require(h.id == old.id && h.t == old.t && h.u == old.u && h.v == old.v,
+              "wide and binary trees disagree");
+      reordered += h.id != best.id;
+      for (float end : {stop, h.t})
+        require((m.trace<true>(ray, select, end).id >= 0) ==
+                    (m.traceBinary<true>(ray, select, end).id >= 0),
+                "occlusion differs");
       hits += h.id >= 0;
     }
     return hits;
@@ -66,7 +79,10 @@ static void hierarchy() {
   for (auto &p : m.points)
     p.p = turn(p.p, .3f) * 1.1f;
   m.refit();
-  std::cout << "PASS hierarchy: " << hits << " + " << verify() << " hits equal brute force\n";
+  int again = verify();
+  require(reordered > 100, "the ties are not exercised");
+  std::cout << "PASS hierarchy: " << hits << " + " << again << " hits equal brute force, "
+            << reordered << " ties resolved as in the binary tree\n";
 }
 
 static void sequence() {

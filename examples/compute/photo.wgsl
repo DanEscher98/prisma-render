@@ -151,7 +151,7 @@ fn intersect(ray: Ray, limit: f32, anyHit: bool) -> Hit {
       let v = dot(ray.d,q)*reciprocal;
       if (v < 0 || u+v > 1) { continue; }
       let t = dot(ac,q)*reciprocal;
-      // The lowest index wins a tie, as on the CPU, whatever the visiting order.
+      // The lowest index wins a tie, whatever the visiting order.
       if (t > eps && (t < hit.t || (t == hit.t && hit.id != miss && j < hit.id))) {
         hit = Hit(t,u,v,j);
         if (anyHit) { return hit; }

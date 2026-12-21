@@ -170,8 +170,9 @@ procedural and image texture parameters, map texels, and the CPU LayerEnergy
 and Sobol tables. Dawn batches up to four samples per dispatch over bounded
 pixel tiles and reads back float32 RGB sums and squared-luminance sums.
 The worker averages RGB without exposure for EXR; for PNG or PPM it uses
-exactly the same denoiser and film as the CPU path. Tied hits resolve to the
-lowest triangle index on both; floating-point shader arithmetic can still
+exactly the same denoiser and film as the CPU path. At equal distances
+the shader keeps the lowest triangle index and the CPU the first one its
+binary tree reaches. Those ties and floating-point shader arithmetic can
 cause pixel differences. The GPU limit is 2048 pixels per side and 256 spp.
 
 HDR panoramas travel with their CDF rounded up to the 24-bit grid of the

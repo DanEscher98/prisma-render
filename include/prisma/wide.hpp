@@ -129,15 +129,25 @@ struct alignas(32) Pack {
 struct Tree {
   std::vector<Node> nodes;
   std::vector<Pack> packs;
-  // Closest hit: ties resolve to the lowest triangle index, so the result does
-  // not depend on the traversal order or the width of the tree.
+  // Closest hit, or any hit before `best`. Returns true when rounding could make
+  // the binary tree answer otherwise: another surface or the end of the ray is
+  // about as far as the hit, or the hit grazes the edge of its triangle.
   template <bool Any>
-  void trace(const Ray &ray, const V &inv, uint32_t select, float &best, float &hu, float &hv,
+  bool trace(const Ray &ray, const V &inv, uint32_t select, float &best, float &hu, float &hv,
              int &id) const {
     const F ox = ray.o.x, oy = ray.o.y, oz = ray.o.z, ix = inv.x, iy = inv.y, iz = inv.z;
     const F dx = ray.d.x, dy = ray.d.y, dz = ray.d.z, zero = 0.f, one = 1.f;
     const bool nx = inv.x < 0, ny = inv.y < 0, nz = inv.z < 0;
-    F limit = best;
+    // Relative error of the distance, plus that of coordinates near the origin.
+    const float slack = 1e-6f * (abs(ray.o.x) + abs(ray.o.y) + abs(ray.o.z)) + 1e-4f;
+    auto beyond = [&](float t) { return t * 1.0001f + slack; };
+    float rival = best;
+    auto doubtful = [&] {
+      constexpr float rim = 1e-3f;
+      return beyond(best) >= rival || min(hu, hv) < rim || hu + hv > 1 - rim;
+    };
+    float reach = Any ? best : beyond(best);
+    F limit = reach;
     // The binary tree is at most 49 levels deep; each level leaves <= 7 siblings.
     int stack[352];
     float near[352];
@@ -202,24 +212,28 @@ struct Tree {
           const F v = dot3(dx, dy, dz, qx, qy, qz) * f, t = dot3(cx, cy, cz, qx, qy, qz) * f;
           const F ok = selected(p->mask, select) & (F(1.e-16f) <= magnitude(det)) & (zero <= u) &
                        (zero <= v) & (u <= one) & (u + v <= one) & (F(eps) < t);
-          unsigned hits = bits(ok & (Any ? t < limit : t <= limit));
+          unsigned hits = bits(ok & (t <= limit));
           if (hits) {
             alignas(32) float T[8], U[8], W[8];
             t.store(T);
             u.store(U);
             v.store(W);
             for (; hits; hits &= hits - 1) {
-              int j = __builtin_ctz(hits), candidate = p->first + j;
-              if (T[j] < best || (T[j] == best && candidate < id)) {
-                best = T[j];
-                hu = U[j];
-                hv = W[j];
-                id = candidate;
-                if constexpr (Any)
-                  return;
+              int j = __builtin_ctz(hits);
+              if (!(T[j] < best)) {
+                rival = min(rival, T[j]);
+                continue;
               }
+              rival = best;
+              best = T[j];
+              hu = U[j];
+              hv = W[j];
+              id = p->first + j;
+              if constexpr (Any)
+                return doubtful();
             }
-            limit = best;
+            reach = min(reach, beyond(best));
+            limit = reach;
           }
           if (!p->more)
             break;
@@ -227,9 +241,9 @@ struct Tree {
       }
       do {
         if (!top)
-          return;
+          return id >= 0 && doubtful();
         --top;
-      } while (near[top] > best);
+      } while (near[top] > reach);
       index = stack[top];
     }
   }

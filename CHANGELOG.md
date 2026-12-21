@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Trace rays through an eight-wide BVH on x86-64 and arm64, with ties resolved by triangle index. Add `make tuned`, a profile-guided worker. Same pixels, less time: see [benchmarks/v3](benchmarks/v3/README.md).
+- Trace rays through an eight-wide BVH on x86-64 and arm64, with the same hits as the binary tree. Add `make tuned`, a profile-guided worker. Same pixels, less time: see [benchmarks/v3](benchmarks/v3/README.md).
 - Add opt-in Photoreal settings: blue-noise sampling, Intel Open Image Denoise at run time, albedo-aware filtering, a noise target, AgX and Khronos Neutral curves, glare, metal energy compensation and edge tint, rough glass and dispersion.
 - Add `prisma animate`: PNG sequences with motion blur and camera paths.
 - Add `--device auto|cpu|gpu`: Photoreal on Metal, Vulkan or D3D12 through WebGPU, with HDR environments. The CPU stays the default. Checked against the CPU on a software adapter; not yet timed on a physical GPU.

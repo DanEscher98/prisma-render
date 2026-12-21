@@ -197,6 +197,10 @@ class Mesh {
     return {box, index, 0, a.mask | b.mask};
   }
 
+  static V inverse(V d) {
+    auto one = [](float x) { return abs(x) > 1e-18f ? 1 / x : copysignf(1e18f, x); };
+    return {one(d.x), one(d.y), one(d.z)};
+  }
 #if PRISMA_WIDE
   wide::Tree wide;
   struct Span {
@@ -382,15 +386,26 @@ public:
   V geometricNormal(Hit h) const { return unit(cross(tri[h.id].ab, tri[h.id].ac)); }
   template <bool any = false>
   Hit trace(Ray ray, uint32_t select = visible, float tmax = 1.e15f) const {
-    auto inverse = [](float x) { return abs(x) > 1e-18f ? 1 / x : copysignf(1e18f, x); };
-    V inv{inverse(ray.d.x), inverse(ray.d.y), inverse(ray.d.z)};
+#if PRISMA_WIDE
+    V inv = inverse(ray.d);
     Hit hit{tmax};
     if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
       return hit;
-#if PRISMA_WIDE
-    wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id);
+    // Few rays are in doubt. The binary tree settles them, so pixels stay the same.
+    if (wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id))
+      return traceBinary<any>(ray, select, tmax);
     return hit;
 #else
+    return traceBinary<any>(ray, select, tmax);
+#endif
+  }
+  // Portable traversal, and the reference the wide one must match bit for bit.
+  template <bool any = false>
+  Hit traceBinary(Ray ray, uint32_t select = visible, float tmax = 1.e15f) const {
+    V inv = inverse(ray.d);
+    Hit hit{tmax};
+    if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
+      return hit;
     struct Entry {
       int node;
       float near;
@@ -401,14 +416,14 @@ public:
     stack[top++] = {link(root).index, 0};
     while (top) {
       auto entry = stack[--top];
-      if (entry.near > hit.t)
+      if (entry.near >= hit.t)
         continue;
       int index = entry.node;
       while (index >= 0) {
         const auto &branch = branches[index];
         auto d = slabs.near(branch);
-        bool a = d[0] <= hit.t && (branch.child[0].mask & select);
-        bool b = d[1] <= hit.t && (branch.child[1].mask & select);
+        bool a = d[0] < hit.t && (branch.child[0].mask & select);
+        bool b = d[1] < hit.t && (branch.child[1].mask & select);
         if (!a && !b)
           break;
         if (a && b) {
@@ -437,8 +452,7 @@ public:
         if (v < 0 || u + v > 1)
           continue;
         float dist = dot(t.ac, q) * d;
-        // Equal distances resolve to the lowest index, whatever the tree order.
-        if (dist <= eps || dist > hit.t || (dist == hit.t && j >= hit.id))
+        if (dist <= eps || dist >= hit.t)
           continue;
         hit = {dist, u, v, j};
         if constexpr (any)
@@ -446,7 +460,6 @@ public:
       }
     }
     return hit;
-#endif
   }
   V normal(Hit h) const {
     auto f = faces[h.id];
