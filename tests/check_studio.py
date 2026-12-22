@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -470,6 +471,50 @@ def volume(root):
     assert not (root / "no.png").exists()
 
 
+def views(root):
+    """Four framed views, scaled lights and notes from the product guide's helper."""
+
+    def call(scene, out, ok=True):
+        p = subprocess.run(
+            [sys.executable, ROOT / "studio/views.py", scene, "--width", "96", "--out", out],
+            capture_output=True,
+            timeout=45,
+        )
+        result = json.loads(p.stdout)
+        assert not p.stderr and (p.returncode == 0) == ok == result["ok"], (p, result)
+        return result
+
+    result = call(ROOT / "examples/studio/mill.json", root / "mill")
+    assert result["notes"] == [] and all(Path(v).stat().st_size for v in result["views"])
+    light = json.loads(Path(result["photo"]["paper"]).read_text())
+    assert light["textures"]["wood"] == {"pattern": "wood"} and light["bounces"] == 8
+    call(ROOT / "examples/studio/mill.json", root / "mill", ok=False)
+
+    def ball(**place):
+        return {"shape": "sphere", "radius": 10, "material": "glass", **place}
+
+    scene = {
+        "version": 1,
+        "camera": {"eye": [0, 50, 200], "target": [0, 10, 0], "fov": 30},
+        "materials": {"glass": {"preset": "opticalGlass"}},
+        "parts": {
+            "low": ball(pos=[0, 15, 0]),
+            "mover": ball(
+                motion=[{"time": t, "pos": [200 * t, 15, 0], "rot": [0, 0, 0]} for t in (0, 1)]
+            ),
+        },
+    }
+    path = root / "ball.json"
+    path.write_text(json.dumps(scene))
+    result = call(path, root / "ball")
+    # Size describes the current pose. The camera is centred on all of them.
+    assert result["size_mm"][0] < 21 and abs(result["camera"]["target"][0] - 100) < 1, result
+    assert "5 mm above the floor" in result["notes"][0], result
+    assert json.loads(Path(result["photo"]["paper"]).read_text())["bounces"] == 24
+    path.write_text("{}")
+    assert "missing" in call(path, root / "empty", ok=False)["error"]
+
+
 def main():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -512,6 +557,7 @@ def main():
         editable(root, glb)
         linear_export(root)
         volume(root)
+        views(root)
         print(
             "PASS Studio: CLI, atomic edits, refit vs rebuild, GLB round-trip, HDR, topology and motion"
         )
