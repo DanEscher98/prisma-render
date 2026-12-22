@@ -68,7 +68,8 @@ All distances below are in millimetres, angles in degrees, colors in linear RGB.
 | --- | --- |
 | `hdri` | Local latitude-longitude Radiance RGBE image, standard RLE, -Y +X, width 8–4096, height 1–2048. Not OpenEXR input. |
 | `rotation`, `gain` | Panorama yaw about +Y and linear intensity multiplier. Defaults 0 and 1. Without an HDRI the world is 0.16 times gain. |
-| `lights` | Up to 16 one-sided rectangles. Each has `pos`, `target`, `size` [width, height] and `radiance` [r, g, b]. With an HDRI an empty list means panorama only. |
+| `sky`, `haze` | A physical clear sky with its sun, and dust in the air. See [Sun, sky and haze](import.md#sun-sky-and-haze). |
+| `lights` | Any number of one-sided rectangles. Each has `pos`, `target`, `size` [width, height] and `radiance` [r, g, b]. With an HDRI an empty list means panorama only. |
 | `floor`, `floor_radius`, `floor_rough` | Albedo, radius (0 disables the floor), roughness. Defaults [0.4,0.4,0.4], 10000, 0.55. The floor is at y = 0. |
 | `marble`, `sweep` | Optional procedural stone or a continuous studio sweep. The latter takes `angle` (front direction from +Z), `start` (distance behind the origin) and `radius` (bend). With a sweep, floor_radius is half-width and front reach. |
 | `focal_mm` | Overrides scene FOV using a 36 mm square film gate. Otherwise the focal length is inferred from the FOV. |

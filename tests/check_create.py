@@ -456,12 +456,12 @@ def checks(d):
     fixed = run("review", bad, "--ground", "--out", d / "fixed.json")
     assert fixed["before"]["warnings"] and not fixed["after"]["warnings"], fixed
     for subject, node, attr, value in [
-        ("splash", "pour", "lattice", 11),
+        ("splash", "pour", "lattice", 99),
         ("splash", "pour", "width", 3),
         ("dress", "alma_skirt", "columns", True),
         ("dress", "alma_skirt", "obstacles", [[1]]),
         ("sneaker", "upper", "brushes", []),
-        ("sneaker", "upper", "resolution", 99),
+        ("sneaker", "upper", "resolution", 9999),
     ]:
         obj = read(d / (subject + ".json"))
         obj["parts"][node][attr] = value

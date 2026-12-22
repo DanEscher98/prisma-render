@@ -52,9 +52,11 @@ def process_error(result, label='WebGPU process'):
     return f'{label} exited with status {result.returncode}' + (f': {detail}' if detail else '')
 
 
-def unsupported_photo(options, extensions):
+def unsupported_photo(options, extensions, imported=None):
     # Display options run after the readback; the others change the integrator.
-    unknown = sorted(options.keys() & extensions.keys() - {'tonemap', 'glare'})
+    unknown = sorted(options.keys() & (extensions.keys() | {'sky', 'haze'}) - {'tonemap', 'glare'})
+    if imported:
+        unknown.append('imported models')
     return 'Photoreal GPU does not support: ' + ', '.join(unknown) if unknown else ''
 
 

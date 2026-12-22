@@ -71,6 +71,15 @@ def compact(doc):
     return json.dumps(doc, separators=(",", ":"), allow_nan=False).encode()
 
 
+def editable(path):
+    """Whether a GLB carries the Studio document it was exported from."""
+    with open(path, "rb") as f:
+        header = f.read(20)
+        if len(header) < 20 or header[:4] != b"glTF":
+            return True  # let recipe() say what is wrong
+        return b'"prismaStudio"' in f.read(struct.unpack_from("<I", header, 12)[0])
+
+
 def recipe(path):
     """Recover parametric source, never execute scripts or follow GLB URIs."""
     with open(path, "rb") as f:
@@ -80,11 +89,11 @@ def recipe(path):
         require(
             (tag, version, kind) == (b"glTF", 2, 0x4E4F534A)
             and n % 4 == 0
-            and 0 < n <= 8 * LIMIT
-            and n + 28 < size <= 96 * LIMIT,
+            and 0 < n
+            and n + 28 < size,
             "invalid or unsupported GLB",
         )
-        doc = parse(f.read(n), limit=8 * LIMIT)
+        doc = parse(f.read(n))
         require(
             isinstance(doc, dict)
             and isinstance(doc.get("extras"), dict)
@@ -320,8 +329,8 @@ def glb(model, mesh, *, poses=None, times_s=None):
     info["checksum"] = digest.hexdigest()
     header = compact(doc)
     require(
-        len(header) <= 8 * LIMIT and 28 + len(header) + len(buf) <= 96 * LIMIT,
-        "GLB exceeds size limit",
+        32 + len(header) + len(buf) < 1 << 32,
+        "GLB files end at 4 GB: export .obj or split the scene",
     )
     header += b" " * (-len(header) % 4)
     return (

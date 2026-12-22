@@ -81,6 +81,15 @@ struct PathSamples {
     q ^= (q >> 8) & (h * 0xc2b2ae35u);
     return u01(q ^ hash32(h));
   }
+  // Further coordinates for effects beyond the reference integrator. They are
+  // independent of the ten above, so those keep their values.
+  float extra(int i) const {
+    if (source.blue)
+      return blue::sample(source.order, uint32_t(1024 + 32 * depth + i / 2), i % 2, source.seed);
+    static constexpr float stride[2] = {.754877666f, .569840296f};
+    return fract(u01(hash32(hash32(pixel ^ 0x6c8e9cf5u) + 0x9e3779b9u * uint32_t(i + depth * 64))) +
+                 (row + .5f) * stride[i % 2]);
+  }
 };
 
 // Heitz (2018) projected-disk GGX VNDF. x and y are uniform on the disk.

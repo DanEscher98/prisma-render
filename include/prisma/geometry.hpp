@@ -18,7 +18,7 @@ inline Mesh finish(Mesh m, size_t faces) {
     require(std::isfinite(dot(v.p, v.p)) && abs(dot(v.n, v.n) - 1) < .001f);
   return m;
 }
-inline void check(int sides) { require(sides >= 3 && sides <= 512); }
+inline void check(int sides) { require(sides >= 3 && sides <= 4096); }
 inline V radial(int i, int n) {
   float a = tau * (i % n) / n;
   return {cosf(a), 0, sinf(a)};

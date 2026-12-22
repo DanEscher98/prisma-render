@@ -35,12 +35,12 @@ prisma::Mesh simulation(const std::string &kind, int resolution, Reader &r, Chec
   using namespace prisma::dynamics;
   if (kind == "sculpt") {
     float blend = r.number();
-    std::vector<sculpt::Brush> brushes(r.count(128));
+    std::vector<sculpt::Brush> brushes(r.count());
     for (auto &b : brushes)
       b = {r.vec(), r.vec(), bool(r.count(1))};
     return sculpt::sculpt(brushes, blend, resolution);
   }
-  int ticks = r.count(480);
+  int ticks = r.count();
   check(!r.input.eof(), "incomplete simulation");
   std::string key =
       kind + " " + std::to_string(resolution) + r.input.str().substr(size_t(r.input.tellg()));
@@ -48,21 +48,21 @@ prisma::Mesh simulation(const std::string &kind, int resolution, Reader &r, Chec
   auto &store = cache ? *cache : local;
   float floor = r.number();
   V acceleration = r.vec();
-  std::vector<Ball> obstacles(r.count(16));
+  std::vector<Ball> obstacles(r.count());
   for (auto &b : obstacles) {
     b = {r.vec(), r.number()};
     check(b.radius > 0, "invalid obstacle");
   }
   constexpr float dt = 1.f / 120;
   if (kind == "cloth") {
-    int rows = r.count(64), pattern = r.count(2);
+    int rows = r.count(512), pattern = r.count(2);
     float width = r.number(), drop = r.number(), flare = r.number();
     auto &sheet = store.get<Cloth>(
         key, ticks, [&] { return Cloth(resolution, rows, width, drop, pattern, flare); },
         [&](Cloth &c) { c.advance(dt, acceleration, floor, obstacles); });
     return sheet.mesh();
   }
-  int n = r.count(10);
+  int n = r.count(48);
   float pitch = r.number(), width = r.number();
   check(width >= n * pitch, "tank too narrow");
   V initial = r.vec();

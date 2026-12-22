@@ -15,6 +15,7 @@ from animation import CameraPath, frame_count, slice_times
 import device
 import export
 import photo
+from imported import SUFFIXES
 from model import (
     Model,
     count,
@@ -40,9 +41,13 @@ def elapsed(start):
     return round((now() - start) / 1e6, 3)
 
 
-def save(path, body):
+def require_path(path):
     require(isinstance(path, str) and path, "expected output path")
-    dest = Path(path)
+    return path
+
+
+def save(path, body):
+    dest = Path(require_path(path))
     dest.parent.mkdir(parents=True, exist_ok=True)
     # A failed write never leaves a partial destination or replaces an existing file.
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
@@ -102,9 +107,20 @@ def differences(a, b, path=""):
         yield path
 
 
+def document(path):
+    """A scene document, or one that imports the given model file."""
+    path = Path(path)
+    if path.suffix.lower() in SUFFIXES:
+        require(path.is_file(), f"missing file: {path}")
+        return {"version": 1, "import": path.name}
+    return read(path)
+
+
 class Session:
-    def __init__(self, worker):
+    def __init__(self, worker, folder=None):
+        """`folder` is where "import" looks; None keeps documents off the disk."""
         self.worker = worker
+        self.folder = folder
         self.time = 0
 
     def request(self, command, payload=None):
@@ -122,8 +138,18 @@ class Session:
                 raise OSError("short worker reply")
             return data
         if not reply.startswith("ok "):
-            raise OSError("worker terminated")
+            raise OSError(self.ending())
         return reply.split()[1:]
+
+    def ending(self):
+        """Why the worker stopped answering."""
+        try:
+            code = self.worker.wait(timeout=5)
+        except (AttributeError, subprocess.TimeoutExpired):
+            return "worker terminated"
+        if code in (-9, 137):
+            return "worker terminated: the system stopped it, most likely out of memory"
+        return f"worker terminated with status {code}"
 
     def update(self, data, t=0, *, skip_unchanged=False):
         start = now()
@@ -131,7 +157,7 @@ class Session:
         same_scene = skip_unchanged and previous is not None and previous.data is data
         if same_scene and t == self.time:
             return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
-        model = Model(data, t, previous, self.request)
+        model = Model(data, t, previous, self.request, self.folder)
         # Simulation can change geometry without moving the parent transform.
         # Compare solids, since some non-rendered parents may move independently.
         if same_scene and all(
@@ -140,15 +166,24 @@ class Session:
         ):
             self.model, self.time = model, t
             return dict(**self.stats, bvh="reuse", native_ms=0, update_ms=elapsed(start))
-        mode, ms, tri, unique, *bounds = self.request(model.command())
+        return self.adopt(model, t, start)
+
+    def adopt(self, model, t, start):
+        """Send a model to the worker. The old one stays if that fails."""
+        mode, ms, tri, unique, *rest = self.request(model.command())
+        bounds, extra = rest[:6], rest[6:]
         self.model, self.time = model, t
+        notes = list(model.notes)
+        if extra and int(extra[0]):
+            notes.append(f"{extra[0]} shapes or images could not be read and were left out")
         self.stats = dict(
-            parts=len(model.objects),
+            parts=len(model.names()),
             materials=len(model.materials),
             plate_bores=model.holes,
             triangles=int(tri),
             shapes=int(unique),
             bounds_mm=[round(float(x), 5) for x in bounds],
+            **({"notes": notes} if notes else {}),
         )
         return dict(
             **self.stats, bvh=mode, native_ms=float(ms), update_ms=elapsed(start)
@@ -156,14 +191,15 @@ class Session:
 
     def inspection(self):
         values = [round(float(v), 5) for v in self.request("bounds")]
-        nodes = self.model.objects
+        nodes = self.model.names()
         require(len(values) == 6 * len(nodes), "incomplete bounds")
-        boxes = {node.name: values[i * 6 : i * 6 + 6] for i, node in enumerate(nodes)}
+        boxes = {key: values[i * 6 : i * 6 + 6] for i, key in enumerate(nodes)}
         # Broad phase only. An isolated box proves a gap, but overlapping
         # projections are not evidence of contact between actual surfaces.
         tolerance = 0.05
         isolated = []
-        if len(nodes) > 1:
+        # Every pair is compared, which only pays while there are few parts.
+        if 1 < len(nodes) <= 4096:
             for key, a in boxes.items():
                 if not any(
                     other != key
@@ -179,11 +215,14 @@ class Session:
         return dict(
             **self.stats,
             time=self.time,
-            parts_by_name={node.name: node.material for node in nodes},
+            parts_by_name=nodes,
             part_bounds_mm=boxes,
             isolated_aabbs=isolated,
             gap_tolerance_mm=tolerance,
         )
+
+    def photo(self, options):
+        return list(photo.settings(options, self.model.materials, self.model.imported))
 
     def action(self, cmd):
         fields(cmd, "", "set time inspect export render preview save animate")
@@ -200,17 +239,24 @@ class Session:
             require(cmd["inspect"] is True, "inspect must be true")
             return self.inspection()
         if "save" in cmd:
-            pretty = (
-                json.dumps(self.model.data, indent=2, allow_nan=False) + "\n"
-            ).encode()
-            return save(
-                cmd["save"], pretty if len(pretty) <= LIMIT else self.model.serialized
-            )
+            data = self.model.data
+            if "import" in data and not os.path.isabs(data["import"]):
+                # The document may land in another folder than its model.
+                source = Path(self.folder) / data["import"]
+                target = Path(require_path(cmd["save"])).parent
+                data = {**data, "import": Path(os.path.relpath(source, target)).as_posix()}
+            pretty = (json.dumps(data, indent=2, allow_nan=False) + "\n").encode()
+            return save(cmd["save"], pretty)
         if "export" in cmd:
             path = cmd["export"]
             require(
                 isinstance(path, str) and path.endswith((".glb", ".obj")),
                 "choose .glb or .obj",
+            )
+            require(
+                self.model.imported is None,
+                "this scene draws an imported model: export writes only parts made in Studio, "
+                "so keep using the original file",
             )
             writer = export.glb if path.endswith(".glb") else export.obj
             start = now()
@@ -237,7 +283,10 @@ class Session:
             and (legacy_gpu or mode == "gpu" or not allow),
             "allow_software requires --webgpu or --device gpu",
         )
-        w = count(opts.get("width", 512 if draft else 2048), 1, 4096)
+        if self.model.imported and not legacy_gpu and "photo" not in opts and "depth" not in opts:
+            # Imported materials are made for a path tracer, so use it.
+            opts = {"spp": 8 if draft else 64, **opts, "photo": photo.daylight(self.model.imported)}
+        w = count(opts.get("width", 512 if draft else 2048), 1, 16384)
         spp = count(opts.get("spp", 1 if draft else 16))
         workers = count(opts.get("workers", 0), 0, 128)
         depth = count(opts.get("depth", 1 if draft or legacy_gpu else 2), 0, 2)
@@ -247,7 +296,7 @@ class Session:
                 not legacy_gpu and "depth" not in opts,
                 "Photoreal uses --device instead of --webgpu and bounces instead of depth",
             )
-            extra = list(photo.settings(opts["photo"], self.model.materials))
+            extra = self.photo(opts["photo"])
         path = opts["out"]
         require(
             isinstance(path, str) and path.endswith((".png", ".ppm", ".exr")),
@@ -326,7 +375,9 @@ class Session:
 
         unsupported = ""
         if extra:
-            unsupported = device.unsupported_photo(opts["photo"], photo.EXTENSIONS)
+            unsupported = device.unsupported_photo(
+                opts["photo"], photo.EXTENSIONS, self.model.imported
+            )
             if workers and not unsupported:
                 unsupported = "WebGPU does not support a CPU worker override"
         elif fast_gpu:
@@ -380,11 +431,11 @@ class Session:
         fps = number(opts["fps"], 0.001, 1000)
         shutter = number(opts.get("shutter", 0.5), 0, 1)
         slices = count(opts.get("slices", 8))
-        w = count(opts["width"], 1, 4096)
+        w = count(opts["width"], 1, 16384)
         spp = count(opts["spp"])
         workers = count(opts.get("workers", 0), 0, 128)
         require(spp % slices == 0, "spp must be divisible by slices")
-        extra = list(photo.settings(opts["photo"], self.model.materials))
+        extra = self.photo(opts["photo"])
         camera = CameraPath(opts["camera"]) if "camera" in opts else None
         vapor = [0, 0, 0, 1, 0, 0]
         if "vapor" in opts:
@@ -574,14 +625,19 @@ def main():
     require(binary.is_file(), "run make build/studio first")
     if args.job in author.COMMANDS:
         return author.run(args, binary, Session)
-    if args.job == "import":
+    folder = Path(args.scene).parent
+    if args.job == "import" and (
+        args.scene.lower().endswith((".gltf", ".obj")) or not export.editable(args.scene)
+    ):
+        data, args.time = document(args.scene), 0
+    elif args.job == "import":
         data, args.time = export.recipe(args.scene)
     else:
-        data = read(args.scene)
+        data = document(args.scene)
     with subprocess.Popen(
         [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as worker:
-        session = Session(worker)
+        session = Session(worker, folder)
         status = session.update(data, getattr(args, "time", 0))
         job = args.job
         if job == "live":
@@ -594,7 +650,7 @@ def main():
                     if len(line) > LIMIT:
                         while line and not line.endswith(b"\n"):
                             line = sys.stdin.buffer.readline(LIMIT + 1)
-                        raise ValueError("input exceeds 1 MiB")
+                        raise ValueError(f"input exceeds {LIMIT >> 30} GiB")
                     output(ok=True, **session.action(parse(line)))
                 except ERRORS as e:
                     output(ok=False, error=str(e))
@@ -602,11 +658,12 @@ def main():
         if job == "import":
             status.update(session.action({"save": args.out}), time=args.time)
         elif job == "set":
-            data = edit(data, {args.path: parse(args.value)})
+            data = edit(session.model.data, {args.path: parse(args.value)})
             status = session.update(data)
             status.update(session.action({"save": args.out}))
         elif job == "diff":
-            other = read(args.other)
+            other = document(args.other)
+            session.folder = Path(args.other).parent
             session.update(other)
             status = {"changed": list(differences(data, other))}
         elif job == "inspect":

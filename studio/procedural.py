@@ -8,7 +8,7 @@ FORCES = " acceleration obstacles start duration"
 
 def tick(obj, time):
     start = number(obj.get("start", 0), -4, 3600)
-    duration = number(obj.get("duration", 4), 0, 4)
+    duration = number(obj.get("duration", 4), 0, 600)
     return round(min(duration, max(0, time - start)) * 120)
 
 
@@ -35,17 +35,17 @@ def record(obj, time):
             "shape material size front",
             COMMON + (" side resolution" if kind == "hull" else " resolution"),
         )
-        args = [kind, count(obj.get("resolution", 80), 8, 96), *vector(obj["size"], 3, 0.1)]
+        args = [kind, count(obj.get("resolution", 80), 8, 512), *vector(obj["size"], 3, 0.1)]
         for view in ("front", "side"):
             if view not in obj:
                 args.append(0)
                 continue
             rows = obj[view]
-            require(isinstance(rows, list) and 2 <= len(rows) <= 192, "invalid hull height")
+            require(isinstance(rows, list) and 2 <= len(rows) <= 4096, "invalid hull height")
             require(
                 all(
                     isinstance(row, str)
-                    and 2 <= len(row) <= 192
+                    and 2 <= len(row) <= 4096
                     and len(row) == len(rows[0])
                     and set(row) <= {"0", "1"}
                     for row in rows
@@ -57,10 +57,10 @@ def record(obj, time):
     if kind == "sculpt":
         fields(obj, "shape material brushes", COMMON + " blend resolution")
         brushes = obj["brushes"]
-        require(isinstance(brushes, list) and 1 <= len(brushes) <= 128, "expected 1..128 brushes")
+        require(isinstance(brushes, list) and brushes, "expected one or more brushes")
         args = [
             kind,
-            count(obj.get("resolution", 36), 8, 96),
+            count(obj.get("resolution", 36), 8, 512),
             number(obj.get("blend", 0), 0),
             len(brushes),
         ]
@@ -74,17 +74,17 @@ def record(obj, time):
         fields(
             obj, "shape material floor width drop", COMMON + FORCES + " columns rows pattern flare"
         )
-        size = count(obj.get("columns", 24), 6, 64)
+        size = count(obj.get("columns", 24), 6, 512)
     else:
         fields(
             obj,
             "shape material floor width pitch",
             COMMON + FORCES + " lattice velocity resolution",
         )
-        size = count(obj.get("resolution", 48), 8, 96)
+        size = count(obj.get("resolution", 48), 8, 512)
     ticks = tick(obj, time)
     balls = obj.get("obstacles", [])
-    require(isinstance(balls, list) and len(balls) <= 16, "expected up to 16 spheres")
+    require(isinstance(balls, list), "expected a list of spheres")
     args = [
         kind,
         size,
@@ -103,7 +103,7 @@ def record(obj, time):
         pattern = patterns.index(obj.get("pattern", "sheet"))
         args.extend(
             [
-                count(obj.get("rows", 16), 3, 64),
+                count(obj.get("rows", 16), 3, 512),
                 pattern,
                 width,
                 number(obj["drop"], 1),
@@ -113,8 +113,8 @@ def record(obj, time):
     else:
         args.extend(
             [
-                count(obj.get("lattice", 5), 2, 10),
-                number(obj["pitch"], 1, 100),
+                count(obj.get("lattice", 5), 2, 48),
+                number(obj["pitch"], 1, 1000),
                 width,
                 *vector(obj.get("velocity", [0, 0, 0])),
             ]

@@ -139,6 +139,7 @@ async function refresh() {
   S.meshes = next;
   S.state = st;
   if (sceneChanged) {
+    closeCompare(); // it shows the previous scene
     S.selected = null;
     S.selectedObject = null;
     S.hidden.clear();
@@ -703,7 +704,8 @@ function sceneSummary() {
     el('p', { class: 'insp-sub', text: `${st.scene.id}` }),
     el('p', { class: 'insp-sub', text: `${st.stats.triangles} triangles | ${st.stats.shapes} shapes | ${st.stats.materials} materials` }),
     el('p', { class: 'insp-sub', text: `bounds ${b.map(x => Math.round(x)).join(' ')} mm` }),
-    st.scene.import ? el('p', { class: 'note', text: `Imported at ${st.scene.import.mm_per_unit} mm per glTF unit.` }) : null);
+    st.scene.import ? el('p', { class: 'note', text: `Imported at ${st.scene.import.mm_per_unit} mm per unit. Studio Fast and Photoreal show its textures.` }) : null,
+    ...(st.scene.import?.notes ?? []).map(text => el('p', { class: 'note', text })));
 }
 
 function setRangeFill(input) {
@@ -1001,15 +1003,11 @@ $('#import-file').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (file.size > 32 << 20) { toast('File too large (32 MiB max)'); return; }
   timeline++;
   togglePlay(false);
   busy(`Importing ${file.name}`);
   try {
-    const buf = new Uint8Array(await file.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
-    await api.upload(file.name, btoa(bin));
+    await api.upload(file);
     S.meshes.clear();
     S.gpuMeshesReady = false;
     S.state = null;

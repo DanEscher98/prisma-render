@@ -146,9 +146,9 @@ handle, not a single shape. Inspect an oblique view even with two good scores.
 }
 ```
 
-The [C++ sculpt module](../include/prisma/sculpt.hpp) composes 1–128 ellipsoid
+The [C++ sculpt module](../include/prisma/sculpt.hpp) composes any number of ellipsoid
 brushes in order. Positive brushes add, `carve` subtracts; start positive.
-Blend is a smooth transition in field units. Resolution (8–96) is the longest
+Blend is a smooth transition in field units. Resolution (8–512) is the longest
 grid dimension before padding. Small details can vanish. A shared surface net
 switches to welded tetrahedra on ambiguous faces; this can increase triangle count.
 Use [Studio CSG](studio.md#booleans-optional) instead for exact solid operations.
@@ -164,7 +164,7 @@ Use [Studio CSG](studio.md#booleans-optional) instead for exact solid operations
 ```
 
 [Native dynamics](../include/prisma/dynamics.hpp) run in **local coordinates**.
-Each shape has a floor, up to 16 fixed sphere obstacles `[x,y,z,r]`, acceleration
+Each shape has a floor, fixed sphere obstacles `[x,y,z,r]`, acceleration
 (default `[0,-9810,0]`), start and duration (default 0 and 4 s). Samples are
 rounded to 120 Hz, hold outside the interval, and can be scrubbed backward.
 A negative start pre-rolls the simulation. Eight bounded checkpoints retain
@@ -172,10 +172,10 @@ local state; an edit that changes physical parameters starts a new solve.
 
 - Cloth uses Verlet integration and stretch, shear and bending constraints.
   `sheet` drops horizontally; `flag` and `skirt` pin their top row. The skirt
-  uses width as waist diameter and flare as hem multiplier. Columns 6–64,
-  rows 3–64. Open borders are expected. No self-collision, pattern sewing
+  uses width as waist diameter and flare as hem multiplier. Columns 6–512,
+  rows 3–512. Open borders are expected. No self-collision, pattern sewing
   or automatic interaction with unrelated meshes.
-- Liquid uses a seeded grid of 2³–10³ particles, local neighbour queries,
+- Liquid uses a seeded grid of 2³–48³ particles, local neighbour queries,
   iterative density projection and kernel meshing. Pitch is centre spacing;
   width is the square tank interior. Visual approximation, not CFD. No
   viscosity calibration, exact volume guarantee or two-way rigid coupling.
@@ -185,7 +185,7 @@ local state; an edit that changes physical parameters starts a new solve.
   targets from 0 to the requested end time (2–33 keys, up to 4 s). Check your
   viewer's morph limits. Changing liquid topology cannot become a morph track:
   render a sequence or export individual poses. The JSON recipe can re-simulate.
-  A workload guard rejects oversized scenes.
+  A long simulation or fine sculpt still runs, with a line in `notes`.
 
 ```sh
 ./prisma create dress --out out/dress.json --lighting out/dress-light.json
@@ -246,7 +246,7 @@ For example, send this as the arguments to `prisma_render`:
 ```
 
 Requests are independent. The optional edit map replaces existing fields only.
-Each request fits on one line under 1 MiB. Output width is 32–512 pixels here;
+Each request fits on one line. Output width is 32–512 pixels here;
 the CLI supports larger renders and custom lighting. No network listener,
 caller-supplied paths, CSG wheels or shell access in these tools. Use the CLI to
 write deliverables. An ordinary chat without a local execution or MCP
