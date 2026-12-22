@@ -3,6 +3,11 @@
 Facts and rules for coding agents (Codex, Claude Code, the OpenClaw fleet) working in this repository.
 Keep it short and true. When a task changes a command, folder or rule below, update this file in the same PR.
 
+## Two kinds of work
+
+- **Creating a product, render, animation or GLB with Prisma:** follow [docs/create-a-product.md](docs/create-a-product.md). You only add a scene and its light file. The branch, test and commit rules below do not apply unless you are asked to commit it.
+- **Changing the engine, tools or docs:** follow the rest of this file.
+
 ## Project
 
 - Prisma Engine: standalone offline C++20 renderer for product imagery.
@@ -30,7 +35,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Structure
 
-- `studio/`: C++ worker, Python CLI and preset data. `benchmarks/espresso/`: example, two renders, timings, sequence and viewer sources. Keep generated GLB, binaries and HTML out of git.
+- `studio/`: C++ worker, Python CLI, four-view helper (`views.py`) and preset data. `benchmarks/espresso/`: example, two renders, timings, sequence and viewer sources. Keep generated GLB, binaries and HTML out of git.
 - `examples/berry-pop/`: geometry exporter, scene and PNG writer.
 - `benchmarks/speed/`: matched CPU comparisons against the previous revision.
 - `benchmarks/atelier/`: C++ product scenes, paired CPU measurements and motion controls built against the public headers.

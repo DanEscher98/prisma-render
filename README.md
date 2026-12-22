@@ -18,7 +18,7 @@ part without rebuilding the model by hand.
   <a href="benchmarks/espresso/photo/README.md#espresso-v2-in-motion"><strong>Espresso V2 in motion</strong></a> · Photoreal on CPU · 6 seconds at 24 fps
 </p>
 
-[Render Espresso V2](#render-espresso-v2) · [Edit a material](#edit-in-prisma-studio-without-recompiling) · [Build your own scene](#build-your-own-scene) · [Compare CPU times with Cycles](#cpu-benchmarks)
+[Create a product with an agent](#ask-your-coding-agent-for-a-product) · [Render Espresso V2](#render-espresso-v2) · [Edit a material](#edit-in-prisma-studio-without-recompiling) · [Build your own scene](#build-your-own-scene) · [Compare CPU times with Cycles](#cpu-benchmarks)
 
 ## Why use Prisma?
 
@@ -49,6 +49,18 @@ asset, Prisma can generate them without a JavaScript scene or Node.js.
 For an interactive configurator, export an animated GLB from Prisma and
 use [Three.js](benchmarks/espresso/README.md#offline-viewer) to let visitors
 rotate the model in their browser. The viewer uses its own lighting.
+
+## Ask your coding agent for a product
+
+Clone this repository, open it in Claude Code, Codex or another agent that can
+run commands, and describe what you want:
+
+> Create a pepper mill in turned walnut with a steel dome and a hand crank.
+> Give me a catalog photo and a GLB.
+
+[Create a product from scratch](docs/create-a-product.md) takes the agent from
+the request to a first model, four check views, lighting and the final files.
+It works as a manual for people too.
 
 ## Render Espresso V2
 
