@@ -233,7 +233,19 @@ replace the whole object, as above.
 **3D file.** `./prisma export scene.json --out out/product.glb` writes geometry,
 basic materials and rigid motion for the web. Add `--bake-cloth 1 --keys 17`
 to sample a second of fabric motion. A changing liquid mesh is a snapshot.
-The GLB does not carry the photographic lights or procedural patterns.
+The GLB does not carry the photographic lights or procedural patterns. To include
+the patterns as textures, pass your light file:
+
+```sh
+python3 studio/export_photo.py scene.json --photo paper.json --out out/product.glb
+```
+
+Turned parts come out well. Large flat faces, such as the sides of a wooden box,
+come out blurred with visible wedges, even at `--tile 64`. Export those with the
+plain command. A `color` map stays sharp, but only on faces along its `plane`:
+the other sides stretch it. This export keeps one fabric pose, not its motion.
+Open the file in a viewer before you deliver it. Limits are in
+[portable assets](portable-assets.md).
 
 ## When a command fails
 

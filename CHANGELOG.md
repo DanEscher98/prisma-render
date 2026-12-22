@@ -9,6 +9,7 @@
 - Open a study in the [editor](docs/studio-editor.md), preview motion and
   orbit on a CPU without WebGL or WebGPU, save the Photoreal PNG and export
   a native scene or GLB. Release old simulation meshes as the timeline moves.
+- 2026-12-21 · Add opt-in [textured GLB export and relocatable lighting kits](docs/portable-assets.md). Keep occlusion, secondary UVs and punctual lights in glTF round trips. Keep the Node WebGPU instance alive until teardown, and fix the editor check on macOS. Contributed by Michael Giraldo.
 
 - 2026-12-21 · Add a [product guide](docs/create-a-product.md) for coding agents, a pepper mill example and `studio/views.py`, which frames a scene from four sides and writes matching light files.
 
