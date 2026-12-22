@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-21 · Add a [product guide](docs/create-a-product.md) for coding agents, a pepper mill example and `studio/views.py`, which frames a scene from four sides and writes matching light files.
+
 - 2026-12-21 · License Prisma under [Apache 2.0](LICENSE) and credit the [bundled third-party assets](THIRD_PARTY.md).
 
 - Trace rays through an eight-wide BVH on x86-64 and arm64, with the same hits as the binary tree. Add `make tuned`, a profile-guided worker. Same pixels, less time: see [benchmarks/v3](benchmarks/v3/README.md).
