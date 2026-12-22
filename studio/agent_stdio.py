@@ -157,7 +157,7 @@ def serve(binary, session_type):
             if len(line) > LIMIT:
                 while line and not line.endswith(b"\n"):
                     line = source.readline(LIMIT + 1)
-                reply(None, error=dict(code=-32700, message="request exceeds 1 MiB"))
+                reply(None, error=dict(code=-32700, message=f"request exceeds {LIMIT >> 30} GiB"))
                 continue
             try:
                 request = parse(line)

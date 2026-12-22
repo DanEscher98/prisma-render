@@ -1,6 +1,6 @@
 """Sample fixed-topology cloth as GLB morph targets, retaining the source recipe."""
 
-from model import LIMIT, count, number, require
+from model import count, number, require
 from export import glb, unpack
 
 
@@ -30,7 +30,7 @@ def bake(session, seconds, keys):
         raw = session.request(f"mesh {i}")
         n, _, _, v = unpack(raw)
         budget += 24 * n * keys
-        require(budget <= 32 * LIMIT, "reduce the number of cloth keys or vertices")
+        require(budget < 1 << 32, "reduce the number of cloth keys or vertices")
         base[name] = (n, v)
     try:
         for t in times[1:]:

@@ -18,10 +18,12 @@ def coverage(session, width=192, side=False, fov=None):
         x, y, z, a, b, d = c[:6]
         c = [a + z - d, y, d - x + a, *c[3:]]
     raw = session.request(tokens(["coverage", width, *c[:6], c[9] if fov is None else fov]))
-    require(isinstance(raw, bytes) and len(raw) == width * width * 2, "invalid coverage buffer")
-    ids = memoryview(raw).cast("H")
+    names = session.model.names()
+    size = 2 if len(names) < 65536 else 4
+    require(isinstance(raw, bytes) and len(raw) == width * width * size, "invalid coverage buffer")
+    ids = memoryview(raw).cast("H" if size == 2 else "I")
     counts = Counter(ids)
-    by_name = {obj.name: counts[i + 1] for i, obj in enumerate(session.model.objects)}
+    by_name = {key: counts[i + 1] for i, key in enumerate(names)}
     mask = bytearray(int(x != 0) for x in ids)
     edges = (
         sum(mask[:width])

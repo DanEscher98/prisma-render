@@ -1,67 +1,38 @@
 #pragma once
 #include "scene.hpp"
 #include <prisma/photoreal.hpp>
+#include <filesystem>
 
 namespace workbench {
-inline std::string assetPath(Reader &reader) {
-  auto s = reader.read<std::string>();
-  if (s == "-")
-    return {};
-  if (s.size() % 2 || s.size() > 16384)
-    throw std::invalid_argument("invalid path");
-  auto digit = [](char c) -> int {
-    if (c >= '0' && c <= '9')
-      return c - '0';
-    if (c >= 'a' && c <= 'f')
-      return c - 'a' + 10;
-    throw std::invalid_argument("invalid path encoding");
-  };
-  std::string path;
-  for (size_t i = 0; i < s.size(); i += 2) {
-    char c = char(digit(s[i]) * 16 + digit(s[i + 1]));
-    if (!c)
-      throw std::invalid_argument("invalid path");
-    path.push_back(c);
-  }
-  return path;
-}
+inline std::string assetPath(Reader &reader) { return decodePath(reader.read<std::string>()); }
 
 struct Map {
   int w = 0, h = 0;
-  std::vector<V> texels;
-  Map(const std::string &path, bool color, size_t &budget) {
-    std::ifstream file(path, std::ios::binary);
-    std::string magic;
-    int limit = 0;
-    if (!(file >> magic >> w >> h >> limit) || magic != "P6" || w < 1 || h < 1 || w > 4096 ||
-        h > 4096 || limit != 255 || file.get() != '\n' || size_t(w * h) > budget)
-      throw std::runtime_error("expected P6 RGB8 texture within budget");
-    budget -= w * h;
-    texels.reserve(w * h);
-    auto channel = [&]() {
-      int byte = file.get();
-      if (byte < 0)
-        throw std::runtime_error("short texture");
-      float x = byte / 255.f;
-      return !color ? x : x <= .04045f ? x / 12.92f : powf((x + .055f) / 1.055f, 2.4f);
-    };
-    for (int i = 0; i < w * h; ++i)
-      texels.push_back({channel(), channel(), channel()});
+  bool color = false;
+  Image image;
+  Map(const std::string &path, bool color)
+      : color(color), image(path, 0, std::filesystem::file_size(path)) {
+    w = image.w;
+    h = image.h;
+  }
+  V texel(int i) const {
+    const auto *p = &image.texels[size_t(i) * 4];
+    return color ? V{Image::linear(p[0]), Image::linear(p[1]), Image::linear(p[2])}
+                 : V{p[0] / 255.f, p[1] / 255.f, p[2] / 255.f};
   }
   V sample(float u, float v) const {
     float x = fract(u) * w - .5f, y = fract(v) * h - .5f;
     int i = (int(floorf(x)) + w) % w, j = (int(floorf(y)) + h) % h;
-    auto row = [&](int r) { return mix(texels[r * w + i], texels[r * w + (i + 1) % w], fract(x)); };
+    auto row = [&](int r) { return mix(texel(r * w + i), texel(r * w + (i + 1) % w), fract(x)); };
     return mix(row(j), row((j + 1) % h), fract(y));
   }
 };
 struct Maps {
-  size_t budget = 16 * 1024 * 1024;
   std::map<std::pair<std::string, bool>, Map> cache;
   const Map *load(Reader &r, bool color = false) {
     auto path = assetPath(r);
     return path.empty() ? nullptr
-                        : &cache.try_emplace({path, color}, path, color, budget).first->second;
+                        : &cache.try_emplace({path, color}, path, color).first->second;
   }
 };
 

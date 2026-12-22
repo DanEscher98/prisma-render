@@ -35,13 +35,13 @@ struct Section {
 
 // A monotone stack of elliptical rings, with independent centres and depths.
 inline Mesh loft(const std::vector<Section> &sections, int sides) {
-  check(sides >= 6 && sides <= 256 && sections.size() >= 2 && sections.size() <= 256,
+  check(sides >= 6 && sides <= 4096 && sections.size() >= 2,
         "invalid loft resolution");
   Mesh m;
   float last = -1e20f;
   for (auto [y, x, z, rx, rz] : sections) {
-    check(y > last && rx >= .01f && rz >= .01f && rx <= 5000 && rz <= 5000 && abs(x) <= 5000 &&
-              abs(y) <= 5000 && abs(z) <= 5000,
+    check(y > last && rx >= .01f && rz >= .01f && rx <= 1e6f && rz <= 1e6f && abs(x) <= 1e6f &&
+              abs(y) <= 1e6f && abs(z) <= 1e6f,
           "invalid loft section");
     last = y;
     for (int i = 0; i < sides; i++) {
@@ -66,10 +66,10 @@ class Grid {
 
 public:
   Grid(Box bounds, int resolution, float initial) {
-    check(resolution >= 8 && resolution <= 96, "expected resolution 8..96");
+    check(resolution >= 8 && resolution <= 512, "expected resolution 8..512");
     V size = bounds.hi - bounds.lo;
     for (int i = 0; i < 3; i++)
-      check(size[i] > 0 && size[i] < 100000, "invalid sculpt bounds");
+      check(size[i] > 0 && size[i] < 1e7f, "invalid sculpt bounds");
     step = max({size.x, size.y, size.z}) / resolution;
     origin = bounds.lo - V(2 * step);
     auto cells = [&](float extent) { return int(ceilf(extent / step)) + 5; };
@@ -124,7 +124,7 @@ private:
       int first = min(a, b);
       auto &slot = cache[(first % (2 * plane)) * 7 + direction[abs(b - a)]];
       if (slot.tag != first) {
-        check(m.points.size() < 200000, "surface budget exceeded");
+        check(m.points.size() < 100000000, "surface budget exceeded");
         float t = std::clamp(field[a] / (field[a] - field[b]), .005f, .995f);
         slot = {first, m.put(mix(pos(a), pos(b), t))};
       }
@@ -210,7 +210,7 @@ public:
               count++;
             }
           }
-          check(m.points.size() < 200000, "surface budget exceeded");
+          check(m.points.size() < 100000000, "surface budget exceeded");
           V t = vmin(vmax(sum / float(count), .001f), .999f);
           int a = ids[s] = m.put(point(i, j, k) + t * step);
           for (int axis = 0; axis < 3; axis++) {
@@ -231,13 +231,13 @@ public:
 };
 
 inline Mesh sculpt(const std::vector<Brush> &brushes, float blend, int resolution) {
-  check(!brushes.empty() && brushes.size() <= 128 && !brushes.front().carve,
-        "expected 1..128 brushes starting with an additive brush");
-  check(blend >= 0 && blend <= 5000, "invalid blend");
+  check(!brushes.empty() && !brushes.front().carve,
+        "expected brushes starting with an additive one");
+  check(blend >= 0 && blend <= 1e6f, "invalid blend");
   Box box;
   for (auto b : brushes) {
     for (int i = 0; i < 3; i++)
-      check(b.radii[i] >= .01f && b.radii[i] <= 5000 && abs(b.center[i]) <= 5000, "invalid brush");
+      check(b.radii[i] >= .01f && b.radii[i] <= 1e6f && abs(b.center[i]) <= 1e6f, "invalid brush");
     if (!b.carve) {
       // Conservative bound for repeated smooth unions of anisotropic fields.
       float r = min({b.radii.x, b.radii.y, b.radii.z});
