@@ -56,13 +56,17 @@ build/gpu-scene: examples/compute/export.cpp examples/compute/stream.hpp example
 build/test-geometry: tests/geometry.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
-build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp) $(HEADERS) | build
+build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@ -ldl
 
 .PHONY: check-studio
 check-studio: build/test-geometry build/studio
 	./build/test-geometry
 	python3 tests/check_studio.py
+
+.PHONY: check-scenes
+check-scenes: build/studio
+	python3 tests/check_scenes.py
 
 .PHONY: check-csg
 check-csg: build/studio
@@ -77,7 +81,7 @@ check-photo: build/test-photo build/studio
 	python3 tests/check_photo.py
 
 .PHONY: check-portrait benchmark-portrait
-build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp studio/scene.hpp studio/textures.hpp $(HEADERS) | build
+build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
 
 build/test-portrait: tests/portrait.cpp $(HEADERS) | build
@@ -210,3 +214,11 @@ bench-embree: | build
 	$(CXX) $(CXXFLAGS) -Iinclude -isystem $(EMBREE)/include -pthread benchmarks/v3/embree.cpp -L$(EMBREE)/lib64 -Wl,-rpath,$(abspath $(EMBREE))/lib64 -lembree4 -o build/bench-embree
 	python3 benchmarks/v3/embree.py build/bench-embree
 # === /embree ===
+
+build/test-dynamics: tests/dynamics.cpp $(HEADERS) | build
+	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
+
+.PHONY: check-create
+check-create: build/test-dynamics build/studio
+	./build/test-dynamics
+	python3 tests/check_create.py

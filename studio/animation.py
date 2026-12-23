@@ -22,8 +22,7 @@ def slice_times(center, duration, slices):
 
 class CameraPath:
     def __init__(self, keys):
-        require(isinstance(keys, list) and 1 <= len(keys) <= 128,
-                "expected 1..128 camera keyframes")
+        require(isinstance(keys, list) and keys, "expected one or more camera keyframes")
         self.times, self.poses = [], []
         for key in keys:
             fields(key, "time eye target fov")

@@ -28,6 +28,12 @@ Those marks belong to Cesium and the Khronos Group. No license here covers them.
 
 ## Code
 
+[`studio/vendor/stb_image.h`](studio/vendor/stb_image.h) is
+[stb_image](https://github.com/nothings/stb) v2.34 by Sean Barrett and
+contributors, commit `1da9ade1e66195252114f5da497f244704a6c58d`, under MIT or
+public domain, as stated at its end. One change, marked `Prisma:` in the file: a
+JPEG scan that ends early is completed with zeros instead of failing.
+
 The display curves in [`studio/look.hpp`](studio/look.hpp) are C++ adaptations of:
 
 | Source | Author | License |

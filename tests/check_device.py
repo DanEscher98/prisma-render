@@ -60,7 +60,7 @@ def test_policy():
 
 class FakeSession(cli.Session):
     def __init__(self):
-        self.model = SimpleNamespace(materials={}, camera=[1, 2, 3, 0, 0, 0, .2, .2, .2, 45, 0])
+        self.model = SimpleNamespace(imported=None, materials={}, camera=[1, 2, 3, 0, 0, 0, .2, .2, .2, 45, 0])
         self.commands = []
 
     def request(self, command, payload=None):

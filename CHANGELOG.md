@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- 2026-12-21 · Render whole glTF, GLB and OBJ scenes with `./prisma render room.glb`:
+  textures, instances, lights and camera, [straight from Blender](docs/import.md).
+  Repeated objects are stored once and the size budgets are gone. Damaged or
+  unsupported parts are named in `notes` instead of stopping the scene. The editor
+  uses the same importer, keeps the real size and accepts uploads of any size.
+- 2026-12-21 · Add `sky` and `haze` to Photoreal: a physical clear sky with its sun
+  and dust that shows light shafts. Scenes without them render byte for byte as before.
+- Build and review native CPU scenes from Python, JSON, CLI or local MCP tools.
+  [Create, fit and measure](docs/agent-creation.md) with lofts, silhouette hulls,
+  sculpt brushes, articulated figures, cloth, liquid, procedural surface finishes
+  and optional cloth morph targets in GLB. Add eight reproducible CPU studies.
+- Open a study in the [editor](docs/studio-editor.md), preview motion and
+  orbit on a CPU without WebGL or WebGPU, save the Photoreal PNG and export
+  a native scene or GLB. Release old simulation meshes as the timeline moves.
+
 - 2026-12-21 · Add a [product guide](docs/create-a-product.md) for coding agents, a pepper mill example and `studio/views.py`, which frames a scene from four sides and writes matching light files.
 
 - 2026-12-21 · License Prisma under [Apache 2.0](LICENSE) and credit the [bundled third-party assets](THIRD_PARTY.md).

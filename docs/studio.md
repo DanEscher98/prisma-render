@@ -7,6 +7,10 @@ It couples a C++20 worker to a Python 3.9+ standard-library front end. Build the
 worker **once**. Editing a dimension, material, camera or pose does not run a
 compiler. The public C++ headers have no Python or Node dependency.
 
+For an agent workflow, start with [Create a product](create-a-product.md).
+For `create`, `fit`, `review`, `challenge`, the local MCP tools and Python scene
+builders, see [Native creation](agent-creation.md).
+
 ## First model
 
 Run from the repository root. Use a **new file** for every output. The commands
@@ -165,6 +169,12 @@ collapses adjacent vertices.
 | `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |
 | `plate` | `columns,rows,pitch,height,radius` | Through-bores along Y. Radius below half-pitch. Sides divisible by 4 (16), columns × rows × sides ≤ 65,536. |
+| `loft` | `profile:[[y,centerX,centerZ,radiusX,radiusZ],…]` | Elliptic cross sections with increasing Y. |
+| `hull` | `size:[x,y,z],front` | Tightly cropped binary rows; optional `side` and `resolution`. See [fit](agent-creation.md#a-photo-is-evidence-not-a-3d-scan). |
+| `inflate` | `size:[x,y,z],front` | Rounded single-mask envelope with optional `resolution`. |
+| `sculpt` | `brushes` | Add or subtract ellipsoids. Optional `blend` and `resolution`. |
+| `cloth` | `floor,width,drop` | `sheet`, `flag` or `skirt` pattern. [Local forces and limits](agent-creation.md#native-geometry-and-motion). |
+| `liquid` | `floor,width,pitch` | A bounded particle lattice with an implicit surface. |
 | `boolean` | `op,left,right` | Optional solid operations below. |
 
 A part without a shape is a transform group. `parent` names a single node.
@@ -217,7 +227,7 @@ See the [nested union and through-cut](../benchmarks/espresso/bracket.json).
 `op` accepts `union`, `difference` and `intersection`. Each operand has
 its own shape and optional local position and rotation, not a material.
 The result has one finish and flat face normals. Empty results are rejected.
-Operand trees are capped at depth 8, 63 operands and 32,768 triangles per
+Operand trees nest up to 64 levels, with about 4 million triangles per
 operand/result. Extremely fine or self-intersecting geometry can still fail.
 
 ## Photographic output
@@ -235,7 +245,7 @@ Use [Animation](animation.md) to render motion tracks with a Photoreal shutter.
 | `render` | CPU default 2048 px, 16 spp, 2 reflected branches. |
 | `export` to OBJ | Named objects in **metres**, transformed positions and normals at the selected time; no materials. |
 | `export` to GLB | glTF 2.0, metres, Y up. Reused geometry, hierarchy, animation, base PBR factors, IOR, transmission, clearcoat and anisotropy as applicable. No baked lights, camera or procedural textures. |
-| `import` | Restore a **Studio-exported GLB** to editable JSON. Not an arbitrary glTF importer. |
+| `import` | Restore a **Studio-exported GLB** to editable JSON. For any other model it writes a document that [imports the file](import.md). |
 | `inspect` | Counts, bounds as [min X,Y,Z, max X,Y,Z] in mm, part materials and per-part bounds. |
 
 The GLB includes the full scene recipe and pose in `extras.prismaStudio`.
@@ -244,7 +254,7 @@ authenticate the file. Another editor may strip or invalidate the recipe.
 `import` reports the exported pose time separately. Other viewers read the
 standard geometry and animation, not the recipe. Their lighting will differ.
 
-CPU options: `--width` 1–4096, `--spp` 1–256, `--depth` 0–2 and
+CPU options: `--width` 1–16384, `--spp` 1–256, `--depth` 0–2 and
 `--workers` 0–128 (0 selects automatically). PNG and P6 PPM use the display
 transform. EXR stores uncompressed linear RGB float32 scanlines **before**
 that transform; the integrator still caps each camera sample at 10.
@@ -268,6 +278,10 @@ not a steam simulation; it is **not** saved in the scene or exported to GLB.
 `isolated_aabbs` lists parts with a gap above 0.05 mm on at least one
 axis relative to every other part. Overlapping boxes do **not** prove
 surface contact. Validation is not a CAD clearance or manufacturability test.
-Limits: 1 MiB per document or command, 256 materials, 2,048 expanded nodes,
-64 parent links, 1.5 million vertices and one million triangles. Duplicate
-keys, unknown fields, invalid references, cycles and non-finite numbers fail.
+A scene has no budget of parts, materials or triangles: memory is the limit,
+and repeated shapes are stored once. Positions reach 10 km from the origin.
+A chain of parents has at most 64 links. Duplicate keys, unknown fields,
+invalid references, cycles and non-finite numbers fail with an explanation.
+
+Every command that reads a scene also takes a `.glb`, `.gltf` or `.obj` file.
+See [Render a whole scene from Blender](import.md).

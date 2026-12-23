@@ -115,14 +115,17 @@ static void gpu(const Scene &scene, Reader &r) {
   auto vapor = vaporSettings(r);
   r.end();
   Lighting set(scene, bg, angle);
-  compute::Stream stream(scene.mesh, set.boxes, 1);
+  if (!scene.skins.empty())
+    throw std::invalid_argument("Fast GPU does not support imported materials");
+  const Mesh &mesh = scene.world.merged();
+  compute::Stream stream(mesh, set.boxes, 1);
   stream.put(eye, tanf(rad(fov) * .5f) * length(target - eye));
   stream.put(bg, 0);
   // Studio has one pose. Use the three frame vectors for the forward
   // direction and world bounds, then a table indexed by instance ID.
   stream.put(target - eye, 0);
-  stream.put(scene.mesh.bounds().lo, 0);
-  stream.put(scene.mesh.bounds().hi, 0);
+  stream.put(mesh.bounds().lo, 0);
+  stream.put(mesh.bounds().hi, 0);
   stream.put(vapor.base, vapor.height);
   stream.put({vapor.density, vapor.seconds, 0}, 0);
   for (auto &o : scene.objects) {
@@ -186,13 +189,14 @@ int main() {
       if (command == "update") {
         auto mode = scene.update(r);
         double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
-        auto b = scene.mesh.bounds();
-        std::cout << "ok " << mode << " " << ms << " " << scene.mesh.faces.size() << " "
+        auto b = scene.world.bounds();
+        std::cout << "ok " << mode << " " << ms << " " << scene.world.triangles() << " "
                   << scene.cache.size();
         for (V v : {b.lo, b.hi})
           for (int j = 0; j < 3; j++)
             std::cout << " " << v[j] * 100;
-        std::cout << '\n';
+        std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat")
+                  << '\n';
       } else if (command == "primitive") {
         auto local = makeShape(r);
         r.end();
@@ -216,14 +220,49 @@ int main() {
         pixels(scene, r, command == "linear", false);
       else if (command == "photo-linear" || command == "photo-pixels")
         pixels(scene, r, command == "photo-linear", true);
-      else if (command == "bounds") {
+      else if (command == "coverage") {
+        int w = r.count(1024);
+        V eye = r.vec(), target = r.vec();
+        Lens lens(eye * .01f, target * .01f, r.number());
+        r.end();
+        if (w < 1)
+          throw std::invalid_argument("missing mask width");
+        // Pinhole centre sample, including glass. Zero denotes background.
+        // Two bytes per pixel, or four once a scene has more parts than that.
+        const int size = scene.objects.size() < 65536 ? 2 : 4;
+        std::vector<char> ids(size_t(size) * w * w);
+        for (int y = 0; y < w; y++)
+          for (int x = 0; x < w; x++) {
+            auto ray = lens.ray((x + .5f) / w, (y + .5f) / w, Samples{0, 0});
+            auto hit = scene.trace(ray);
+            if (hit.id < 0)
+              continue;
+            const uint32_t id = 1 + uint32_t(scene.world.object(hit));
+            for (int k = 0; k < size; ++k)
+              ids[size_t(size) * (y * w + x) + k] = char(id >> (8 * k));
+          }
+        send(ids);
+      } else if (command == "ray") {
+        // First part along one ray in mm, and how far it is. -1 is a miss.
+        V from = r.vec(), to = r.vec();
+        r.end();
+        auto hit = scene.trace(Ray{from * .01f, unit(to)});
+        std::cout << "ok " << (hit.id < 0 ? -1 : int(scene.world.object(hit))) << ' '
+                  << (hit.id < 0 ? 0 : hit.t * 100) << '\n';
+      } else if (command == "bounds") {
         r.end();
         std::cout << "ok";
-        size_t offset = 0;
+        size_t offset = 0, index = 0;
+        std::vector<Box> placed;
+        if (scene.world.instanced())
+          placed = scene.world.boxes(scene.objects.size());
         for (auto &instance : scene.objects) {
           Box bounds;
-          for (size_t j = 0; j < instance.shape->points.size(); ++j)
-            bounds.add(scene.mesh.points[offset++].p);
+          if (!placed.empty())
+            bounds = placed[index++];
+          else
+            for (size_t j = 0; j < instance.shape->points.size(); ++j)
+              bounds.add(scene.mesh.points[offset++].p);
           for (V v : {bounds.lo, bounds.hi})
             for (int j = 0; j < 3; ++j)
               std::cout << " " << v[j] * 100;
