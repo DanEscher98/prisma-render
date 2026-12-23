@@ -255,14 +255,19 @@ fn applyTexture(slot: u32, ink: Ink, normal: vec3f, p: vec3f, axes: mat3x3f) -> 
   var bump = vec3f(0);
   switch pattern {
     case 1u: { // Wood
-      let warp = noise(p*vec3f(.085,.014,.085));
-      let ring = length(vec2f(p.x+6,p.z+2))+.95*warp+.3*noise(p*.17);
-      let stripe = .5+.5*cos(5.7*ring);
-      let pore = field(p*vec3f(6,.36,6));
-      let grain = noise(p*vec3f(1.5,.037,1.5));
-      m.color *= clamp(1+.52*grain+.34*warp-.38*sq(stripe)-.56*ease(.25,.74,pore.value),.18,1.8);
-      m.rough += .06*grain+.06*pore.value;
-      bump = pore.grad*vec3f(.023,.002,.023);
+      let q = p*(50/scale);
+      let drift = noise(q*vec3f(.03,.006,.03));
+      let ring = (length(vec2f(q.x+74,q.z+41))+.035*q.y+4.2*drift+
+                  .5*noise(q*vec3f(.16,.016,.16)))/3.1;
+      let age = ring-floor(ring);
+      let year = noise(vec3f(floor(ring)*.73,5,9));
+      let late = ease(.12,.90,age)*(1-ease(.93,1,age));
+      let fibre = noise(q*vec3f(1.3,.022,1.3))+.5*noise(q*vec3f(4.1,.07,4.1));
+      let pore = field(q*vec3f(3.6,.11,3.6));
+      let open = ease(.30,.72,pore.value);
+      m.color *= clamp(1.06+.16*drift+.15*fibre-(.30+.16*year)*late-.34*open,.2,1.6);
+      m.rough += .05*open-.03*late;
+      bump = pore.grad*vec3f(.018,.001,.018);
     }
     case 2u: { // Brushed
       let grain = noise(p*vec3f(.03,9,9));

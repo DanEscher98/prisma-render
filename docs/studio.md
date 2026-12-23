@@ -168,8 +168,8 @@ collapses adjacent vertices.
 | `cylinder` | `radius,height` | Flat ends, optional chamfer `bevel`, 48 sides. |
 | `sphere` | `radius` | 32 sides, minimum 6. |
 | `torus` | `radius,tube` | Major and minor radii, 48 sides, 12 cross-section `steps`. |
-| `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. Optional `smooth:true`. |
-| `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. |
+| `lathe` | `profile:[[radius,y],…]` | Start at the bottom and trace the outside upwards. A `closed` loop joins the last section to the first; otherwise end caps reach the axis. `smooth:true` runs a curve through the points: a few are enough, turns over 60° stay sharp, and `sides` defaults to 128. |
+| `sweep` | `path:[[x,y,z],…],radius` | Circular capped tube, transported frames, no reversing or repeated points. Choose bend radii to avoid self-intersection. `smooth:true` bends the tube through the points (32 sides). |
 | `extrude` | `outline:[[x,z],…],height` | Strictly convex counter-clockwise outline in the XZ coordinate plane, no repeated endpoint. |
 | `plate` | `columns,rows,pitch,height,radius` | Through-bores along Y. Radius below half-pitch. Sides divisible by 4 (16), columns × rows × sides ≤ 65,536. |
 | `loft` | `profile:[[y,centerX,centerZ,radiusX,radiusZ],…]` | Elliptic cross sections with increasing Y. |
