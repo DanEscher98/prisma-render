@@ -76,7 +76,6 @@ export class PersistentWebGpuRuntime {
     this.allowSoftware = Boolean(allowSoftware);
     this.backend = backend;
     this.gpuProvider = gpuProvider;
-    this.gpuOwner = null;
     this.usage = bufferUsage;
     this.mapMode = mapMode;
     this.runtimeKind = 'node-webgpu';
@@ -132,6 +131,8 @@ export class PersistentWebGpuRuntime {
       ? { gpu: this.gpuProvider, usage: this.usage, mapMode: this.mapMode }
       : await this.#loadNodeWebGpu();
 
+    // Dawn's instance must outlive its adapter, queues and pending native callbacks.
+    this.instance = gpu;
     this.usage = usage;
     this.mapMode = mapMode;
     this.adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -147,9 +148,6 @@ export class PersistentWebGpuRuntime {
     }
 
     this.device = await this.adapter.requestDevice();
-    // Node Dawn ties event processing to the object returned by create().
-    // Keep it alive through asynchronous rendering and readback.
-    this.gpuOwner = gpu;
     this.deviceInitCount += 1;
     this.coldInitMs = roundMs(t0);
 
@@ -876,10 +874,11 @@ export class PersistentWebGpuRuntime {
     for (const tex of Object.values(this.textures)) tex?.destroy?.();
     this.buffers = {};
     this.textures = {};
+    this.bindGroups = { raster: null, trace: null, tonemap: null };
+    this.renderPipeline = this.tracePipeline = this.tonemapPipeline = null;
+    this.pbrModule = this.ptModule = null;
     this.device?.destroy?.();
-    this.device = null;
-    this.adapter = null;
-    this.gpuOwner = null;
+    this.device = this.adapter = this.instance = null;
   }
 }
 

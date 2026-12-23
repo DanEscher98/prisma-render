@@ -7,6 +7,14 @@
   sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,
   add `scale_mm` to it, and make the `walnut` preset less orange. Scenes that use
   any of these look different from earlier versions.
+- 2026-12-22 · Extend CPU, GPU and Auto selection to Studio previews, the
+  Photoreal editor, Python and MCP. Add `prisma devices`, device-aware
+  benchmarks and [matched render comparisons](benchmarks/device/README.md).
+  Reduce direction error in WebGPU sampling: the existing 72 px Espresso
+  control on SwiftShader went from 2.201 to 0.160 RGB RMSE, without changing
+  the CPU reference or the 1.5 limit. Keep the Dawn instance alive until the
+  persistent device is destroyed. No physical GPU speedup inferred.
+
 - 2026-12-21 · Render whole glTF, GLB and OBJ scenes with `./prisma render room.glb`:
   textures, instances, lights and camera, [straight from Blender](docs/import.md).
   Repeated objects are stored once and the size budgets are gone. Damaged or
