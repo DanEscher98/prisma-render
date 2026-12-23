@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`
+  instead of only blending its shading, and works on `sweep`. Sharp corners stay
+  sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,
+  add `scale_mm` to it, and make the `walnut` preset less orange. Scenes that use
+  any of these look different from earlier versions.
 - 2026-12-21 · Render whole glTF, GLB and OBJ scenes with `./prisma render room.glb`:
   textures, instances, lights and camera, [straight from Blender](docs/import.md).
   Repeated objects are stored once and the size budgets are gone. Damaged or
