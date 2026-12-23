@@ -8,7 +8,7 @@ namespace prisma::sculpt {
 struct Silhouette {
   std::vector<std::string> rows;
   void validate() const {
-    check(rows.size() >= 2 && rows.size() <= 192 && rows[0].size() >= 2 && rows[0].size() <= 192,
+    check(rows.size() >= 2 && rows.size() <= 4096 && rows[0].size() >= 2 && rows[0].size() <= 4096,
           "invalid silhouette dimensions");
     bool active = false;
     for (const auto &row : rows) {
@@ -111,7 +111,7 @@ inline Mesh visualHull(V size, const Silhouette &front, const Silhouette &side, 
   if (!side.rows.empty())
     side.validate();
   for (int k = 0; k < 3; ++k)
-    check(size[k] >= .1f && size[k] <= 5000, "invalid hull extent");
+    check(size[k] >= .1f && size[k] <= 1e6f, "invalid hull extent");
   V low(-size.x / 2, 0, -size.z / 2);
   Grid grid({low, low + size}, resolution, 1);
   grid.sample([&](V p) {

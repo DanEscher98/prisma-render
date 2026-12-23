@@ -56,13 +56,17 @@ build/gpu-scene: examples/compute/export.cpp examples/compute/stream.hpp example
 build/test-geometry: tests/geometry.cpp $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@
 
-build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp) $(HEADERS) | build
+build/studio: studio/main.cpp examples/compute/stream.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@ -ldl
 
 .PHONY: check-studio
 check-studio: build/test-geometry build/studio
 	./build/test-geometry
 	python3 tests/check_studio.py
+
+.PHONY: check-scenes
+check-scenes: build/studio
+	python3 tests/check_scenes.py
 
 .PHONY: check-csg
 check-csg: build/studio
@@ -81,7 +85,7 @@ check-portable: build/studio
 	python3 tests/check_portable.py
 
 .PHONY: check-portrait benchmark-portrait
-build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp studio/scene.hpp studio/textures.hpp $(HEADERS) | build
+build/portrait: examples/portrait/main.cpp examples/portrait/mira.hpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -Istudio -pthread $< -o $@
 
 build/test-portrait: tests/portrait.cpp $(HEADERS) | build

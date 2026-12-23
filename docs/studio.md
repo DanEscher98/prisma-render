@@ -227,7 +227,7 @@ See the [nested union and through-cut](../benchmarks/espresso/bracket.json).
 `op` accepts `union`, `difference` and `intersection`. Each operand has
 its own shape and optional local position and rotation, not a material.
 The result has one finish and flat face normals. Empty results are rejected.
-Operand trees are capped at depth 8, 63 operands and 32,768 triangles per
+Operand trees nest up to 64 levels, with about 4 million triangles per
 operand/result. Extremely fine or self-intersecting geometry can still fail.
 
 ## Photographic output
@@ -245,7 +245,7 @@ Use [Animation](animation.md) to render motion tracks with a Photoreal shutter.
 | `render` | CPU default 2048 px, 16 spp, 2 reflected branches. |
 | `export` to OBJ | Named objects in **metres**, transformed positions and normals at the selected time; no materials. |
 | `export` to GLB | glTF 2.0, metres, Y up. Reused geometry, hierarchy, animation, base PBR factors, IOR, transmission, clearcoat and anisotropy as applicable. No baked lights, camera or procedural textures. |
-| `import` | Restore a **Studio-exported GLB** to editable JSON. Not an arbitrary glTF importer. |
+| `import` | Restore a **Studio-exported GLB** to editable JSON. For any other model it writes a document that [imports the file](import.md). |
 | `inspect` | Counts, bounds as [min X,Y,Z, max X,Y,Z] in mm, part materials and per-part bounds. |
 
 The GLB includes the full scene recipe and pose in `extras.prismaStudio`.
@@ -254,7 +254,7 @@ authenticate the file. Another editor may strip or invalidate the recipe.
 `import` reports the exported pose time separately. Other viewers read the
 standard geometry and animation, not the recipe. Their lighting will differ.
 
-CPU options: `--width` 1–4096, `--spp` 1–256, `--depth` 0–2 and
+CPU options: `--width` 1–16384, `--spp` 1–256, `--depth` 0–2 and
 `--workers` 0–128 (0 selects automatically). PNG and P6 PPM use the display
 transform. EXR stores uncompressed linear RGB float32 scanlines **before**
 that transform; the integrator still caps each camera sample at 10.
@@ -278,6 +278,10 @@ not a steam simulation; it is **not** saved in the scene or exported to GLB.
 `isolated_aabbs` lists parts with a gap above 0.05 mm on at least one
 axis relative to every other part. Overlapping boxes do **not** prove
 surface contact. Validation is not a CAD clearance or manufacturability test.
-Limits: 1 MiB per document or command, 256 materials, 2,048 expanded nodes,
-64 parent links, 1.5 million vertices and one million triangles. Duplicate
-keys, unknown fields, invalid references, cycles and non-finite numbers fail.
+A scene has no budget of parts, materials or triangles: memory is the limit,
+and repeated shapes are stored once. Positions reach 10 km from the origin.
+A chain of parents has at most 64 links. Duplicate keys, unknown fields,
+invalid references, cycles and non-finite numbers fail with an explanation.
+
+Every command that reads a scene also takes a `.glb`, `.gltf` or `.obj` file.
+See [Render a whole scene from Blender](import.md).

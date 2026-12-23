@@ -37,6 +37,10 @@ installing Blender, running a browser or opening a 3D editor.
   Switch to **[Photoreal](docs/photoreal.md)** for soft shadows, reflections
   and depth of field on the same geometry.
 
+- **Bring a scene from Blender.** Export a GLB and run
+  `./prisma render room.glb --out out/room.png`. Textures, instances, lights
+  and camera come along. Add a [sun, sky and haze](docs/import.md).
+
 ### When to use Prisma, Blender or Three.js
 
 **Blender and Cycles.** For a scripted product shot, Prisma can handle

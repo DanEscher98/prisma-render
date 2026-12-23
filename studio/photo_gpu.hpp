@@ -64,7 +64,9 @@ struct PhotoPacket {
     put({set.curve, set.rough, vapor.density}, vapor.seconds);
     put(vapor.base, vapor.height);
 
-    const Mesh &mesh = *set.mesh;
+    if (!set.scene.skins.empty() || set.sun || set.haze)
+      throw std::invalid_argument("Photoreal GPU does not support imported materials, sky or haze");
+    const Mesh &mesh = set.world->merged();
     const auto nodes = mesh.linearNodes();
     words[Nodes] = offset();
     words[NodeCount] = uint32_t(nodes.size());
@@ -118,8 +120,8 @@ struct PhotoPacket {
       words[slot] = offset();
       words[slot + 1] = uint32_t(map.w);
       words[slot + 2] = uint32_t(map.h);
-      for (V t : map.texels)
-        put(t);
+      for (int i = 0; i < map.w * map.h; ++i)
+        put(map.texel(i));
     }
     words[Lights] = offset();
     words[LightCount] = uint32_t(set.boxes.size());

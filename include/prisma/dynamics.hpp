@@ -39,8 +39,8 @@ struct Cloth {
   // A rectangular sheet in XZ, a hanging flag or a closed, flared skirt.
   Cloth(int nx, int ny, float width, float drop, int pattern, float flare)
       : columns(nx), rows(ny), loop(pattern == 2) {
-    check(nx >= 6 && nx <= 64 && ny >= 3 && ny <= 64 && pattern >= 0 && pattern <= 2 &&
-              width >= 1 && width <= 5000 && drop >= 1 && drop <= 5000 && flare >= .2f &&
+    check(nx >= 6 && nx <= 512 && ny >= 3 && ny <= 512 && pattern >= 0 && pattern <= 2 &&
+              width >= 1 && width <= 1e6f && drop >= 1 && drop <= 1e6f && flare >= .2f &&
               flare <= 4,
           "invalid cloth pattern");
     for (int j = 0; j < ny; j++)
@@ -142,7 +142,7 @@ class Liquid {
 public:
   std::vector<V> p;
   Liquid(int n, float pitch, V initial) : h(pitch * 1.85f), spacing(pitch) {
-    check(n >= 2 && n <= 10 && pitch >= 1 && pitch <= 100 && dot(initial, initial) <= 3.e10f,
+    check(n >= 2 && n <= 48 && pitch >= 1 && pitch <= 1000 && dot(initial, initial) <= 3.e10f,
           "invalid liquid lattice");
     for (int k = -1; k <= 1; k++)
       for (int j = -1; j <= 1; j++)

@@ -14,7 +14,10 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
+
+from check_scenes import glowing, quad
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "editor" / "server.py"
@@ -67,11 +70,34 @@ class Client:
             except ValueError:
                 return err.code, {"error": raw[:200].decode("utf-8", "replace")}
 
+    def upload(self, name, body):
+        req = urllib.request.Request(self.base + "/api/scene/upload?name=" + name, data=body, method="POST")
+        req.add_header("Content-Type", "application/octet-stream")
+        try:
+            with urllib.request.urlopen(req, timeout=120) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read() or b"{}")
+
     def get(self, path, **kw):
         return self.call("GET", path, **kw)
 
     def post(self, path, body=None, **kw):
         return self.call("POST", path, body if body is not None else {}, **kw)
+
+
+def pixels(data):
+    """(x, y) -> RGB of the unfiltered PNG the server writes."""
+    width = int.from_bytes(data[16:20], "big")
+    at, packed = 8, b""
+    while at < len(data):
+        size = int.from_bytes(data[at : at + 4], "big")
+        if data[at + 4 : at + 8] == b"IDAT":
+            packed += data[at + 8 : at + 8 + size]
+        at += 12 + size
+    raw = zlib.decompress(packed)
+    assert all(raw[y * (3 * width + 1)] == 0 for y in range(width)), "filtered PNG"
+    return lambda x, y: tuple(raw[y * (3 * width + 1) + 1 + 3 * x :][:3])
 
 
 def start():
@@ -231,7 +257,7 @@ def main():
         png = base64.b64decode(ph["png_base64"]) if code == 200 else b""
         _, after = api.get("/api/state")
         check(code == 200 and png[:4] == b"\x89PNG", "Photoreal returns a valid PNG",
-              f"{len(png)} bytes, {ph.get('render_ms')} ms")
+              f"{len(png)} bytes, {ph.get('render_ms')} ms, {ph.get('error', 'no error')}")
         check(ph["worker_pid"] == pid and ph["scene_rebuilt"] is False
               and after["bvh"]["counts"] == before["bvh"]["counts"], "Photoreal reuses the live worker scene",
               f"bvh {ph.get('bvh')}")
@@ -261,6 +287,34 @@ def main():
         check(code == 200 and gp["worker_pid"] == pid, "pick on the imported scene")
         code, _ = api.post("/api/export", {"format": "json"})
         check(code == 409, "no partial studio recipe for imported meshes")
+
+        # A scene far past the old 5 m volume, with a picture on it and a flaw.
+        sign = quad(**glowing(), nodes=[{"mesh": 0, "name": "board", "scale": [30, 30, 30]}, {"mesh": 7}])
+        sign["scenes"] = [{"nodes": [0, 1]}]
+        code, up = api.upload("sign.gltf", json.dumps(sign).encode())
+        _, big = api.get("/api/state")
+        check(code == 200 and big["stats"]["bounds_mm"][3] == 30000, "streams a 60 m model at its real size",
+              str(big["stats"]["bounds_mm"]))
+        check(len(big["scene"]["import"]["notes"]) == 1, "names what it left out", big["scene"]["import"]["notes"][0])
+        front = {"eye": [0, 0, 120000], "target": [0, 0, 0], "fov": 28, "aspect": 1}
+        code, hit = api.post("/api/pick", {"u": 0.25, "v": 0.25, "camera": front, "instance_id": 1})
+        check(hit.get("part") == "board" and hit["mrt_agrees"] and abs(hit["point_mm"][2]) < 1,
+              "picks with the worker's own ray", hit.get("method"))
+        code, ph = api.post("/api/render/photoreal", {"width": 64, "spp": 4, "camera": front})
+        rgb = pixels(base64.b64decode(ph["png_base64"])) if code == 200 else None
+        check(code == 200 and all(rgb(x, y)[k] == max(rgb(x, y)) > min(rgb(x, y)) + 40
+                                  for x, y, k in ((16, 16, 0), (48, 16, 1), (16, 48, 2))),
+              "Photoreal shows the texture", ph.get("settings"))
+        api.post("/api/edit", {"target": "part", "name": "board", "transform": {"pos": [500, 0, 0]}})
+        _, moved = api.get("/api/state")
+        api.post("/api/undo")
+        _, back = api.get("/api/state")
+        check(moved["stats"]["bounds_mm"][3] == 30500 and back["stats"] == big["stats"], "moves and restores the model")
+        code, bad = api.upload("broken.glb", b"glTF nothing here")
+        _, kept = api.get("/api/state")
+        check(code == 400 and kept["stats"] == back["stats"], "an unreadable upload keeps the open scene", bad.get("error"))
+        code, _ = api.post("/api/render/preview", {"width": 64})
+        check(code == 200, "the kept scene still renders")
 
         # 12. Path rejection and the espresso scene.
         for bad_path in ("../README.md", "examples/../../etc/passwd", "/etc/passwd"):

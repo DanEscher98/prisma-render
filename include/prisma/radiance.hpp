@@ -54,20 +54,20 @@ public:
     std::istringstream shape(line(in));
     std::string a, b;
     if (!format || !(shape >> a >> height >> b >> width) || a != "-Y" || b != "+X" || width < 8 ||
-        width > 4096 || height < 1 || height > 2048)
-      throw std::runtime_error("expected -Y +X RLE RGBE up to 4096x2048");
+        width > 32767 || height < 1 || height > 32767)
+      throw std::runtime_error("expected -Y +X RGBE of 8 to 32767 pixels");
     std::vector<unsigned char> row(4 * width);
-    double total = 0;
-    const size_t size = size_t(width) * height;
-    pixels.reserve(size);
-    cdf.reserve(size);
-    density.reserve(size);
-    for (int y = 0; y <= height; ++y)
-      boundaries.push_back(std::cos(3.141592653589793 * y / height));
+    pixels.reserve(size_t(width) * height);
     for (int y = 0; y < height; y++) {
-      if (byte(in) != 2 || byte(in) != 2 || byte(in) != width / 256 || byte(in) != width % 256)
-        throw std::runtime_error("unsupported HDR scanline");
-      for (int k = 0; k < 4; k++) {
+      int head[4];
+      for (int &b : head)
+        b = byte(in);
+      const bool packed =
+          head[0] == 2 && head[1] == 2 && head[2] == width / 256 && head[3] == width % 256;
+      for (int x = 0; !packed && x < width; ++x) // an uncompressed row
+        for (int k = 0; k < 4; ++k)
+          row[k * width + x] = static_cast<unsigned char>(x ? byte(in) : head[k]);
+      for (int k = 0; packed && k < 4; k++) {
         int i = k * width, end = i + width;
         while (i < end) {
           int code = byte(in), count = code > 128 ? code - 128 : code;
@@ -78,7 +78,6 @@ public:
             row[i++] = code > 128 ? value : byte(in);
         }
       }
-      double omega = (latitude(y) - latitude(y + 1)) * tau / width;
       for (int x = 0; x < width; x++) {
         int exponent = row[3 * width + x];
         V rgb = row[3 * width + x] ? V(row[x], row[width + x], row[2 * width + x]) *
@@ -87,7 +86,30 @@ public:
         if (max(rgb.x, max(rgb.y, rgb.z)) > 1e10f)
           throw std::runtime_error("HDR value out of range");
         pixels.push_back(rgb);
-        density.push_back(luma(rgb));
+      }
+    }
+    prepare();
+  }
+  // The same light from computed texels: rows from +Y down, linear RGB.
+  Panorama(int w, int h, std::vector<V> texels, float angle)
+      : width(w), height(h), pixels(std::move(texels)), rotation(angle) {
+    if (w < 8 || h < 1 || pixels.size() != size_t(w) * h)
+      throw std::invalid_argument("invalid panorama size");
+    prepare();
+  }
+
+private:
+  void prepare() {
+    double total = 0;
+    const size_t size = size_t(width) * height;
+    cdf.reserve(size);
+    density.reserve(size);
+    for (int y = 0; y <= height; ++y)
+      boundaries.push_back(std::cos(3.141592653589793 * y / height));
+    for (int y = 0; y < height; y++) {
+      double omega = (latitude(y) - latitude(y + 1)) * tau / width;
+      for (int x = 0; x < width; x++) {
+        density.push_back(luma(pixels[size_t(y) * width + x]));
         total += omega * density.back();
         cdf.push_back(total);
       }
@@ -108,6 +130,8 @@ public:
     for (float &p : density)
       p = float(p / total);
   }
+
+public:
   V sample(float u, float v, float w, float &pdf) const {
     if (cdf.empty())
       throw std::logic_error("no panorama");

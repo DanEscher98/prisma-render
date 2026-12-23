@@ -27,12 +27,11 @@ struct Develop {
         auto &a = guides[i];
         Ray ray = pinhole.ray((x + .5f) / w, (y + .5f) / w, {0, 0});
         V ground;
-        auto h = set.mesh->trace(ray, visible, set.plane(ray, &ground));
+        auto h = set.scene.trace(*set.world, ray, set.plane(ray, &ground), 0);
         a.distance = h.t;
         if (h.id >= 0) {
-          auto v = set.mesh->sample(h);
-          a.object = int(v.attr.x + .5f);
-          a.normal = v.n;
+          a.object = set.world->object(h);
+          a.normal = set.world->sample(h).n;
         } else if (h.t < 1e14f)
           a.normal = ground;
         else

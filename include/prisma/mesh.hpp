@@ -1,6 +1,7 @@
 #pragma once
 #include "math.hpp"
 #include "wide.hpp"
+#include <future>
 #include <limits>
 #include <stdexcept>
 
@@ -96,7 +97,10 @@ class Mesh {
     Face face;
   };
   // Twelve-bucket surface-area split; each parent stores both child bounds.
-  Node split(std::vector<Primitive> &data, int from, int to, int depth) {
+  // Large halves build at the same time in their own list and are appended in
+  // the serial order, so the tree does not depend on the number of cores.
+  Node split(std::vector<Primitive> &data, int from, int to, int depth,
+             std::vector<Branch> &branches) {
     Box bounds, centers;
     uint32_t mask = 0;
     for (int i = from; i < to; i++) {
@@ -157,8 +161,28 @@ class Mesh {
       return leaf();
     int next = int(branches.size());
     branches.emplace_back();
-    Node a = split(data, from, mid, depth + 1);
-    Node b = split(data, mid, to, depth + 1);
+    Node a, b;
+    if (depth < 6 && min(mid - from, to - mid) > 32768) {
+      std::vector<Branch> right;
+      auto job = std::async(std::launch::async,
+                            [&] { b = split(data, mid, to, depth + 1, right); });
+      a = split(data, from, mid, depth + 1, branches);
+      job.get();
+      const int shift = int(branches.size());
+      auto move = [&](int &index) {
+        if (index >= 0)
+          index += shift;
+      };
+      for (auto &branch : right)
+        for (auto &child : branch.child)
+          move(child.index);
+      if (!b.count)
+        b.first += shift;
+      branches.insert(branches.end(), right.begin(), right.end());
+    } else {
+      a = split(data, from, mid, depth + 1, branches);
+      b = split(data, mid, to, depth + 1, branches);
+    }
     setChildren(branches[next], a, b);
     return {bounds, next, 0, mask};
   }
@@ -293,6 +317,7 @@ class Mesh {
 public:
   std::vector<Vertex> points;
   std::vector<Face> faces;
+  std::vector<V> tint; // optional linear colour per point
   int put(Vertex v) {
     points.push_back(v);
     return int(points.size() - 1);
@@ -340,7 +365,7 @@ public:
     branches.clear();
     branches.reserve(faces.size() / 3);
     tri.resize(faces.size());
-    root = split(data, 0, int(data.size()), 0);
+    root = split(data, 0, int(data.size()), 0, branches);
     for (int i = 0; i < int(data.size()); i++) {
       faces[i] = data[i].face;
       updateTriangle(i);
@@ -354,6 +379,7 @@ public:
     root = refitNode(link(root).index);
     widen();
   }
+  bool built() const { return !tri.empty() && tri.size() == faces.size(); }
   const Box &bounds() const {
     if (tri.empty() || tri.size() != faces.size())
       throw std::logic_error("build the mesh before tracing");
@@ -461,6 +487,8 @@ public:
     }
     return hit;
   }
+  bool contains(Hit h) const { return h.id >= 0 && size_t(h.id) < faces.size(); }
+  Kind kind(Hit h) const { return faces[h.id].kind; }
   V normal(Hit h) const {
     auto f = faces[h.id];
     V n = points[f.a].n * (1 - h.u - h.v) + points[f.b].n * h.u + points[f.c].n * h.v;
