@@ -79,6 +79,7 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
       set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
   workers = workers ? workers : defaultWorkers();
   Frame frame;
+  std::vector<float> alpha; // one value per pixel, 0..1; empty unless requested
   if (set) {
     const Lens guide = pinhole(*set, eye * .01f, target * .01f, fov);
     std::optional<Film> single;
@@ -91,6 +92,8 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
       return;
     }
     frame = std::move(*result);
+    if (set->alpha)
+      alpha = film->alpha();
     film.reset();
   } else {
     Lighting studio(scene, bg, light);
@@ -100,8 +103,17 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
   }
   if (linear)
     return sendLinear(frame);
-  if (set)
-    return send(set->look.develop(std::move(frame.linear), w));
+  if (set) {
+    auto data = set->look.develop(std::move(frame.linear), w);
+    // Alpha is coverage, not radiance: append it unfiltered, one byte per
+    // pixel, straight after the tonemapped RGB the caller already expects.
+    if (!alpha.empty()) {
+      data.reserve(data.size() + alpha.size());
+      for (float a : alpha)
+        data.push_back(char(int(a * 255.f + .5f)));
+    }
+    return send(data);
+  }
   std::vector<char> data;
   data.reserve(w * w * 3);
   for (auto v : frame.linear)

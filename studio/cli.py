@@ -405,12 +405,17 @@ class Session:
 
         rgb, meta = device.render(mode, choice, fallback_cpu, gpu_render)
         render_ms = elapsed(start)
-        require(len(rgb) == w * w * (12 if linear else 3), "incomplete pixels")
+        wants_alpha = bool(extra) and bool(opts["photo"].get("alpha"))
+        require(len(rgb) == w * w * (12 if linear else (4 if wants_alpha else 3)),
+                "incomplete pixels")
+        alpha = None
+        if wants_alpha and not linear:
+            rgb, alpha = rgb[: w * w * 3], rgb[w * w * 3 :]
         body = (
             export.exr(w, rgb)
             if linear
             else (
-                export.png(w, rgb)
+                export.png(w, rgb, alpha=alpha)
                 if path.endswith(".png")
                 else f"P6\n{w} {w}\n255\n".encode() + rgb
             )
@@ -453,6 +458,7 @@ class Session:
 
         data, prior_time = self.model.data, self.time
         pending = False
+        wants_alpha = bool(opts["photo"].get("alpha"))
         frames = frame_count(start, end, fps)
         total_update = total_render = 0
         try:
@@ -478,10 +484,15 @@ class Session:
                     if i + 1 < slices:
                         require(rgb == ["slice"], "expected shutter slice acknowledgement")
                     else:
-                        require(isinstance(rgb, bytes) and len(rgb) == w * w * 3,
+                        require(isinstance(rgb, bytes)
+                                and len(rgb) == w * w * (4 if wants_alpha else 3),
                                 "incomplete shutter pixels")
                         pending = False
-                result = save(str(folder / f"frame-{frame:04d}.png"), export.png(w, rgb))
+                alpha = None
+                if wants_alpha:
+                    rgb, alpha = rgb[: w * w * 3], rgb[w * w * 3 :]
+                result = save(str(folder / f"frame-{frame:04d}.png"),
+                              export.png(w, rgb, alpha=alpha))
                 output(ok=True, event="frame", frame=frame, time=center, **result,
                        update_ms=round(update_ms, 3), render_ms=round(render_ms, 3),
                        total_ms=elapsed(started))

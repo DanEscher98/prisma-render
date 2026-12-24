@@ -19,7 +19,7 @@ struct PhotoSet {
   bool marble, denoise, energy, physical;
   float metalEdge, glassRough, dispersion;
   int bounces;
-  bool blue = false, neural = false, detail = false;
+  bool blue = false, neural = false, detail = false, alpha = false;
   float noise = 0; // stop sampling a pixel below this visible error; 0 = never
   Look look;
   uint32_t seed = 0;
@@ -72,6 +72,10 @@ struct PhotoSet {
     seed = uint32_t(r.option("seed", 0, 0, 65535));
     neural = r.option("oidn", 0, 0, 1) > 0;
     detail = r.option("detail", 0, 0, 1) > 0;
+    // Primary-ray coverage (real geometry vs. floor/backdrop/sky), exposed as
+    // a straight alpha channel alongside the beauty pass. Off by default, so
+    // a recipe without it renders exactly as before.
+    alpha = r.option("alpha", 0, 0, 1) > 0;
     noise = r.option("noise", 0, 0, 1);
     look = {int(r.option("tonemap", 0, 0, 3)), exposure, r.option("glare", 0, 0, .5f)};
     float flag = r.option("energy", 0, 0, 1);
@@ -387,14 +391,19 @@ struct PhotoSet {
     }
     return sum;
   }
-  V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr) const {
+  // `coverage`, when given, is set once from the primary ray: 1 for real
+  // scene geometry, 0 for the floor/backdrop/sky. This is the alpha signal;
+  // it never changes beauty, so it costs nothing when the caller omits it.
+  V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr,
+          float *coverage = nullptr) const {
     // Branch once per camera ray; the legacy instantiation has no per-hit
     // material option tests or extra path dimensions.
-    return physical ? tracePath<true>(ray, sample, vapor, seen)
-                    : tracePath<false>(ray, sample, vapor, seen);
+    return physical ? tracePath<true>(ray, sample, vapor, seen, coverage)
+                    : tracePath<false>(ray, sample, vapor, seen, coverage);
   }
   template <bool Physical>
-  V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen) const {
+  V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen,
+              float *coverage) const {
     Ray primary = ray;
     V result, weight(1);
     float prev = 0, first = 1e15f;
@@ -407,8 +416,11 @@ struct PhotoSet {
       auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0));
       float t = min(h.t, ground);
       int light = emitter(ray, t, pdf);
-      if (depth == 0)
+      if (depth == 0) {
         first = t;
+        if (coverage)
+          *coverage = h.id >= 0 ? 1.f : 0.f;
+      }
       if (float from, to; haze && medium.ior == 1 && haze.span(ray, t, from, to)) {
         const float share = 1 - expf(-haze.density * (to - from));
         const V p = ray.at(from - log1pf(-s.extra(0) * share) / haze.density);

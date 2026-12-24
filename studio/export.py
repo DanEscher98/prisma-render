@@ -9,7 +9,10 @@ import zlib
 from model import fields, rotate, times, plus, require, parse, LIMIT
 
 
-def png(size, rgb, height=None):
+def png(size, rgb, height=None, alpha=None):
+    """RGB (or, with `alpha`, straight RGBA) truecolor PNG. `alpha` is one
+    byte per pixel; omitting it renders byte-for-byte as before."""
+
     def chunk(tag, body):
         return (
             struct.pack(">I", len(body))
@@ -18,12 +21,26 @@ def png(size, rgb, height=None):
             + struct.pack(">I", zlib.crc32(tag + body))
         )
 
+    h = height or size
+    if alpha is None:
+        stride, color_type, pixels = 3 * size, 2, rgb
+    else:
+        require(len(alpha) == size * h, "alpha must have one byte per pixel")
+        # Interleave via stepped slice assignment (C-level, not a Python loop
+        # per pixel): R,G,B,A,R,G,B,A,... from the separate RGB and A planes.
+        rgba = bytearray(4 * (len(rgb) // 3))
+        rgba[0::4] = rgb[0::3]
+        rgba[1::4] = rgb[1::3]
+        rgba[2::4] = rgb[2::3]
+        rgba[3::4] = alpha
+        stride, color_type, pixels = 4 * size, 6, bytes(rgba)
+
     rows = b"".join(
-        b"\x00" + rgb[j : j + 3 * size] for j in range(0, len(rgb), 3 * size)
+        b"\x00" + pixels[j : j + stride] for j in range(0, len(pixels), stride)
     )
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, height or size, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, h, 8, color_type, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(rows, 3))
         + chunk(b"IEND", b"")
     )

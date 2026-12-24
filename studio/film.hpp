@@ -9,12 +9,15 @@ namespace workbench {
 // then denoised once. A plain render is one slice of every sample.
 class Film {
   int next = 0, width = 0, spp = 0, count = 0;
-  std::array<float, 6> recipe{};
+  std::array<float, 7> recipe{};
   bool raw = false;
   std::vector<V> sum;
   std::vector<float> moment; // sum of squared luminance
   std::vector<int> taken;
   std::vector<PhotoSet::Features> features;
+  // Primary-ray coverage sum per pixel (see PhotoSet::trace). Empty unless
+  // the recipe asked for alpha, so the default render pays nothing for it.
+  std::vector<float> hits;
 
   template <class Pick>
   void expose(int from, int to, int stride, int workers, const PhotoSet &set, const Lens &lens,
@@ -29,13 +32,17 @@ class Film {
         for (int j = from; j < to; j += stride) {
           const Samples s = set.samples({pixel, j}, x, y, spp);
           auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s);
-          V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i]);
+          float covered;
+          V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i],
+                           hits.empty() ? nullptr : &covered);
           if (!std::isfinite(L.x + L.y + L.z))
             throw std::runtime_error("non-finite radiance");
           L = vmin(L, 10);
           total += L;
           moment[i] += sq(photo::luma(L));
           ++taken[i];
+          if (!hits.empty())
+            hits[i] += covered;
         }
         sum[i] = total;
       }
@@ -97,8 +104,9 @@ public:
       throw std::invalid_argument("invalid shutter slice order or dimensions");
     if (set.noise > 0 && slices > 1)
       throw std::invalid_argument("noise needs a single shutter slice");
-    const std::array<float, 6> asked{set.exposure,      float(set.denoise), float(set.neural),
-                                     float(set.detail), float(set.blue),    float(set.seed)};
+    const std::array<float, 7> asked{set.exposure,      float(set.denoise), float(set.neural),
+                                     float(set.detail), float(set.blue),    float(set.seed),
+                                     float(set.alpha)};
     if (next == 0) {
       width = w;
       spp = samples;
@@ -110,6 +118,8 @@ public:
       taken.resize(sum.size());
       if (!raw && (set.neural || (set.denoise && set.detail)))
         features.resize(sum.size());
+      if (set.alpha)
+        hits.assign(sum.size(), 0.f);
       if (!raw && set.neural)
         Oidn::shared(); // fail before the render, not after it
     } else if (width != w || spp != samples || count != slices || raw != linear || recipe != asked)
@@ -121,6 +131,17 @@ public:
     if (++next != count)
       return std::nullopt;
     return resolve(workers, set, guide);
+  }
+  // Straight alpha (0..1), one value per pixel, resolved from the primary-ray
+  // coverage summed in `expose`. Empty when the recipe didn't ask for it, or
+  // when the frame was adopted rather than exposed here (see `adopt`).
+  std::vector<float> alpha() const {
+    if (hits.empty())
+      return {};
+    std::vector<float> out(hits.size());
+    for (size_t i = 0; i < out.size(); ++i)
+      out[i] = taken[i] ? hits[i] / float(taken[i]) : 0.f;
+    return out;
   }
   // Resolve sums made elsewhere: RGB plus squared luminance per pixel.
   Frame adopt(const std::vector<std::array<float, 4>> &sums, int w, int samples, bool linear,
