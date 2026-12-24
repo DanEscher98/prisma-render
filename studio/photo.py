@@ -56,9 +56,12 @@ EXTENSIONS = {
     "metal_edge": ("metal_edge", 0, 1),
     "glass_rough": ("glass_rough", 0, 1),
     "dispersion": ("dispersion", 0, 1),
+    # Straight alpha from primary-ray coverage: 1 for real geometry, 0 for the
+    # floor/backdrop/sky. Forces CPU (see device.unsupported_photo).
+    "alpha": ("alpha", 0, 1),
 }
 
-FLAGS = {"blue_noise", "oidn", "detail", "energy"}
+FLAGS = {"blue_noise", "oidn", "detail", "energy", "alpha"}
 
 
 # A clear sky and its sun: angles in degrees, azimuth from +Z towards +X.

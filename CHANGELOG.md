@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-23 · Add an `"alpha": true` Photoreal option: a straight alpha channel (PNG color type 6) built from primary-ray coverage, 1 for real scene geometry and 0 for the floor/backdrop/sky, sampled per spp so edges are antialiased rather than a binary cutout. Forces the CPU device, like the other engine extensions; off by default and byte-for-byte unchanged otherwise. Not available for linear EXR output or `preview`/WebGPU.
+
 - 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`
   instead of only blending its shading, and works on `sweep`. Sharp corners stay
   sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,

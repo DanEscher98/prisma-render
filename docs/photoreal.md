@@ -124,6 +124,7 @@ without them renders byte for byte as before.
 | `noise` | 0 to 1, for example `0.05`. Stops sampling a pixel when its estimated visible error is below this value; `spp` becomes the ceiling. Use it to stop at a quality; at equal time it added 0 to 0.6 dB over uniform sampling in our shots. Not available with several shutter slices. |
 | `tonemap` | `aces` (default), `agx`, `agx-punchy` or `neutral`. AgX desaturates highlights like film. Neutral is the Khronos operator that keeps product colours below the highlight shoulder. |
 | `glare` | 0 to 0.5. Share of light scattered around bright areas, as inside a lens. |
+| `alpha` | `true` adds a straight alpha channel to PNG output: 1 for real scene geometry, 0 for the floor/backdrop/sky, sampled the same as the primary ray (so edges are antialiased, not binary). Forces the CPU device. Not available as EXR or with `preview`/WebGPU. |
 
 For most stills, start with:
 
