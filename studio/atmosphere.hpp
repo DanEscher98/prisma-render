@@ -157,21 +157,27 @@ struct Glowing {
     V a, ab, ac;
     V ta, tb, tc; // texture coordinates
     int ink;
+    uint64_t mover; // bit of the mover it belongs to, 0 for the set
   };
   std::vector<Panel> panels;
   std::vector<double> cdf;
   double power = 0;
-  void collect(const Scene &scene) {
-    for (const auto &o : scene.objects) {
+  std::vector<double> favour; // of each dimmer: how much more often it is sampled
+  // The set and the movers have a table each, so a mover that comes, goes or
+  // changes size leaves the light samples of the set as they were.
+  void collect(const Scene &scene, bool movers) {
+    for (size_t i = 0; i < scene.objects.size(); ++i) {
+      const auto &o = scene.objects[i];
       const auto &skin = scene.skins[o.ink];
-      if (!skin.lit)
+      const uint64_t mover = scene.moverBit(int(i));
+      if (!skin.lit || (mover != 0) != movers)
         continue;
       const Placement place(o.pos, o.axes);
       for (const auto &f : o.shape->faces) {
         const auto &a = o.shape->points[f.a], &b = o.shape->points[f.b], &c = o.shape->points[f.c];
         const V p = place.point(a.p);
         const Panel panel{p,      place.point(b.p) - p, place.point(c.p) - p, a.attr,
-                          b.attr, c.attr,               o.ink};
+                          b.attr, c.attr,               o.ink,                 mover};
         const double add = .5 * length(cross(panel.ab, panel.ac)) * photo::luma(skin.emission);
         if (!(add > 0))
           continue;
@@ -180,10 +186,35 @@ struct Glowing {
         cdf.push_back(power);
       }
     }
+    share(scene);
+  }
+  // A dimmer may be turned up later, so one that is faint while it is traced
+  // still gets its share of the samples. This changes the noise, not the light.
+  void share(const Scene &scene) {
+    if (scene.dimmers.empty() || panels.empty())
+      return;
+    std::vector<double> own(scene.dimmers.size());
+    auto add = [&](size_t i) { return cdf[i] - (i ? cdf[i - 1] : 0); };
+    for (size_t i = 0; i < panels.size(); ++i)
+      if (const int part = scene.skins[panels[i].ink].part; part >= 0)
+        own[part] += add(i);
+    favour.assign(own.size(), 1);
+    for (size_t k = 0; k < own.size(); ++k)
+      if (own[k] > 0)
+        favour[k] = std::max(1., power / (double(own.size() + 1) * own[k]));
+    double last = 0, total = 0;
+    for (size_t i = 0; i < panels.size(); ++i) {
+      const double part = cdf[i] - last;
+      last = cdf[i];
+      const int k = scene.skins[panels[i].ink].part;
+      cdf[i] = total += part * (k < 0 ? 1 : favour[k]);
+    }
+    power = total;
   }
   // Density over directions at distance t, for the light sample or its rival.
   float density(const Skin &skin, float t, float cosine) const {
-    return float(photo::luma(skin.emission) / power) * sq(t) / max(1e-6f, abs(cosine));
+    const double often = skin.part < 0 || favour.empty() ? 1 : favour[skin.part];
+    return float(often * photo::luma(skin.emission) / power) * sq(t) / max(1e-6f, abs(cosine));
   }
 };
 } // namespace workbench

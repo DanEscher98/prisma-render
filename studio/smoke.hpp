@@ -82,7 +82,10 @@ struct Smoke {
     return a < b;
   }
   // Light given off towards the start of the ray; `through` is the share of what lies behind that still arrives.
-  V march(const Ray &ray, float tmax, float jitter, float &through) const {
+  // `touched` gains the smoke's bit when any of it lies on the ray.
+  static constexpr uint64_t bit = uint64_t(1) << 63;
+  V march(const Ray &ray, float tmax, float jitter, float &through,
+          uint64_t *touched = nullptr) const {
     through = 1;
     V got;
     float a, b;
@@ -93,6 +96,8 @@ struct Smoke {
       const auto v = at(ray.at(t));
       if (v[3] <= 1e-4f)
         continue;
+      if (touched)
+        *touched |= bit;
       const float hold = 1 - expf(-v[3] * step);
       got += V(v[0], v[1], v[2]) * (through * hold);
       through *= 1 - hold;
@@ -103,13 +108,15 @@ struct Smoke {
     }
     return got;
   }
-  float transmit(const Ray &ray, float tmax, float jitter) const {
+  float transmit(const Ray &ray, float tmax, float jitter, uint64_t *touched = nullptr) const {
     float a, b, depth = 0;
     if (!span(ray, tmax, a, b))
       return 1;
     const float step = cell * 2;
     for (float t = a + step * jitter; t < b; t += step)
       depth += at(ray.at(t))[3];
+    if (touched && depth > 0)
+      *touched |= bit;
     return expf(-depth * step);
   }
 };

@@ -1,6 +1,7 @@
 #pragma once
 #include "develop.hpp"
 #include "oidn.hpp"
+#include "reuse.hpp"
 #include <optional>
 
 namespace workbench {
@@ -27,6 +28,14 @@ class Film {
   // Primary-ray coverage sum per pixel (see PhotoSet::trace). Empty unless
   // the recipe asked for alpha, so the default render pays nothing for it.
   std::vector<float> hits;
+  // Movers each pixel's paths met, and during a pilot how many of its samples
+  // met one of `watch`. Empty unless this frame keeps or reuses a film.
+  std::vector<uint64_t> touch;
+  std::vector<V> head; // sums of the first few samples, kept to compare with
+  std::vector<uint16_t> met;
+  std::vector<V> parts; // of `sum`, the share of each dimmer, pixel by pixel
+  std::vector<float> spreads; // `moment` of each share, and then of the rest
+  uint64_t watch = 0;
 
   template <class Pick>
   void expose(int from, int to, int stride, int workers, const PhotoSet &set, const Lens &lens,
@@ -45,16 +54,35 @@ class Film {
           const Samples s = set.samples({pixel, j}, x, y, spp);
           auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s);
           float covered;
+          uint64_t movers = 0;
+          V shares[Scene::maxDimmers];
           V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i],
-                           hits.empty() ? nullptr : &covered);
+                           hits.empty() ? nullptr : &covered, touch.empty() ? nullptr : &movers,
+                           parts.empty() ? nullptr : shares);
           if (!std::isfinite(L.x + L.y + L.z))
             throw std::runtime_error("non-finite radiance");
+          if (!parts.empty()) {
+            const V kept{L.x > 10 ? 10 / L.x : 1, L.y > 10 ? 10 / L.y : 1, L.z > 10 ? 10 / L.z : 1};
+            const size_t lights = set.scene.dimmers.size();
+            V rest = L * kept;
+            for (size_t k = 0; k < lights; ++k) {
+              const V share = shares[k] * kept;
+              parts[i * lights + k] += share;
+              spreads[i * (lights + 1) + k] += sq(photo::luma(share));
+              rest = rest - share;
+            }
+            spreads[i * (lights + 1) + lights] += sq(photo::luma(rest));
+          }
           L = vmin(L, 10);
           total += L;
           moment[i] += sq(photo::luma(L));
           ++taken[i];
           if (!hits.empty())
             hits[i] += covered;
+          if (!touch.empty())
+            touch[i] |= movers;
+          if (movers & watch)
+            ++met[i];
         }
         sum[i] = total;
       }
@@ -109,12 +137,259 @@ class Film {
     }
   }
 
+  // The columns that are sampled: all, or those of the 9:16 crop.
+  KeptFilm outline(const Reuse &reuse, const PhotoSet &set) const {
+    KeptFilm film;
+    film.key = reuse.key;
+    film.world = KeptFilm::derived(set);
+    film.width = width;
+    film.spp = spp;
+    while (film.from < width && outsideCrop(film.from, width))
+      ++film.from;
+    int end = width;
+    while (end > film.from && outsideCrop(end - 1, width))
+      --end;
+    film.columns = end - film.from;
+    film.guides = !features.empty();
+    film.coverage = !hits.empty();
+    film.movers = reuse.movers;
+    film.lights = int(set.scene.dimmers.size());
+    film.pilot = min(set.reusePilot, spp);
+    film.tolerance = set.reuseTolerance;
+    return film;
+  }
+  // Mark the pixels that a changed mover reached in the pilot, and those around
+  // them where it did so often: the samples still to come would find more of the
+  // same shadow or glow. Single finds far apart are bounced light. Growing each
+  // of those would trace nearly every frame whole and gain nothing. Often is
+  // one sample in fifty.
+  void spread(const PhotoSet &set, const KeptFilm &area, int pilot,
+              std::vector<unsigned char> &mark) const {
+    const int grow = set.reuseGrow, columns = area.columns, side = columns + 1;
+    std::vector<uint32_t> total(size_t(side) * (width + 1)); // finds above and to the left
+    auto found = [&](int x, int y) { return met[size_t(y) * width + area.from + x]; };
+    for (int y = 0; y < width; ++y)
+      for (int x = 0; x < columns; ++x) {
+        const size_t i = size_t(y + 1) * side + x + 1;
+        total[i] = total[i - 1] + total[i - side] - total[i - side - 1] + found(x, y);
+      }
+    for (int y = 0; y < width; ++y)
+      for (int x = 0; x < columns; ++x) {
+        const int left = max(0, x - grow), right = min(columns, x + grow + 1);
+        const int top = max(0, y - grow), bottom = min(width, y + grow + 1);
+        const size_t a = size_t(top) * side, b = size_t(bottom) * side;
+        const uint32_t finds = total[b + right] - total[b + left] - total[a + right] + total[a + left];
+        const int samples = (right - left) * (bottom - top) * pilot;
+        if (found(x, y) || (finds && 50 * finds >= uint32_t(samples)))
+          mark[size_t(y) * width + area.from + x] = 1;
+      }
+  }
+  // The other rule, for a tolerance: the pilot has the seeds of the samples it
+  // repeats, so `sum` and the base's head differ only by what changed. Mark the
+  // pixels where they do, and those around which the change adds up.
+  void change(const PhotoSet &set, const KeptFilm &base, std::vector<unsigned char> &mark) const {
+    const int grow = set.reuseGrow, columns = base.columns, side = columns + 1;
+    std::vector<double> moved(size_t(side) * (width + 1)), light(moved.size());
+    size_t k = 0;
+    for (int y = 0; y < width; ++y)
+      for (int x = 0; x < columns; ++x, ++k) {
+        const V now = sum[size_t(y) * width + base.from + x], d = now - base.head[k];
+        const size_t i = size_t(y + 1) * side + x + 1;
+        const float size = photo::luma({abs(d.x), abs(d.y), abs(d.z)});
+        mark[size_t(y) * width + base.from + x] = size > 0;
+        moved[i] = moved[i - 1] + moved[i - side] - moved[i - side - 1] + size;
+        light[i] = light[i - 1] + light[i - side] - light[i - side - 1] +
+                   max(photo::luma(now), photo::luma(base.head[k]));
+      }
+    for (int y = 0; y < width; ++y)
+      for (int x = 0; x < columns; ++x) {
+        const int left = max(0, x - grow), right = min(columns, x + grow + 1);
+        const size_t a = size_t(max(0, y - grow)) * side,
+                     b = size_t(min(width, y + grow + 1)) * side;
+        auto around = [&](const std::vector<double> &t) {
+          return t[b + right] - t[b + left] - t[a + right] + t[a + left];
+        };
+        if (around(moved) > set.reuseTolerance * around(light))
+          mark[size_t(y) * width + base.from + x] = 1;
+      }
+  }
+  // Count what was traced, for the report. The crop leaves some columns out.
+  void account(Reuse &reuse, std::vector<unsigned char> mark) const {
+    for (int y = 0; y < width; ++y)
+      for (int x = 0; x < width; ++x) {
+        auto &m = mark[size_t(y) * width + x];
+        if (outsideCrop(x, width))
+          m = 0;
+        else
+          ++(m ? reuse.traced : reuse.reused);
+      }
+    reuse.mask = std::move(mark);
+  }
+  // Trace the frame, or only what differs from the kept film of the same set.
+  // A pilot, the first samples of the new scene, finds where. Within a
+  // tolerance that is where its light has changed. With none, it is every pixel
+  // whose old paths met a mover that changed or whose pilot meets one. A traced
+  // pixel gets the samples of a full render, in the same order, so it is that
+  // pixel.
+  void renew(Reuse &reuse, int workers, const PhotoSet &set, const Lens &lens,
+             const Vapor &vapor) {
+    KeptFilm area = outline(reuse, set), base;
+    const auto everywhere = [](int) { return true; };
+    touch.assign(sum.size(), 0);
+    if (!reuse.base.empty())
+      try {
+        base.read(reuse.base, area);
+        reuse.accepted = true;
+      } catch (const std::exception &error) {
+        reuse.note = error.what();
+      }
+    std::vector<unsigned char> mark(sum.size(), !reuse.accepted);
+    if (!reuse.accepted) {
+      expose(0, area.pilot, 1, workers, set, lens, vapor, everywhere);
+      head = sum;
+      expose(area.pilot, spp, 1, workers, set, lens, vapor, everywhere);
+      area.tolerance = 0;
+    } else {
+      const bool loose = set.reuseTolerance > 0;
+      area.pilot = base.pilot;
+      area.tolerance = base.tolerance;
+      std::map<std::string, const Mover *> before, now;
+      for (const auto &m : base.movers)
+        before[m.name] = &m;
+      for (const auto &m : reuse.movers)
+        now[m.name] = &m;
+      uint64_t old = 0, fresh = 0;
+      for (const auto &m : reuse.movers)
+        if (auto it = before.find(m.name); it == before.end() || it->second->hash != m.hash) {
+          fresh |= m.bit();
+          reuse.changed.push_back(m.name);
+        }
+      // Bits are numbered per scene: translate those of movers that stayed.
+      uint64_t renamed[64] = {};
+      for (const auto &m : base.movers) {
+        auto it = now.find(m.name);
+        if (it == now.end() || it->second->hash != m.hash) {
+          old |= m.bit();
+          if (it == now.end())
+            reuse.changed.push_back(m.name);
+        } else
+          renamed[m.id - 1] |= it->second->bit();
+      }
+      // Only a mover that went leaves nothing to look for: its bits say it all.
+      if (fresh || (old && loose)) {
+        reuse.pilot = base.pilot;
+        met.assign(sum.size(), 0);
+        watch = fresh;
+        expose(0, reuse.pilot, 1, workers, set, lens, vapor, everywhere);
+        watch = 0;
+        head = sum;
+        if (loose) {
+          change(set, base, mark);
+          area.tolerance = max(base.tolerance, set.reuseTolerance);
+        } else
+          spread(set, area, reuse.pilot, mark);
+      } else
+        head.resize(sum.size());
+      size_t k = 0;
+      for (int y = 0; y < width; ++y)
+        for (int x = area.from; x < area.from + area.columns; ++x, ++k) {
+          const size_t i = size_t(y) * width + x;
+          if (!loose)
+            mark[i] |= (base.touch[k] & old) != 0;
+          if (mark[i])
+            continue;
+          sum[i] = base.sum[k];
+          head[i] = base.head[k];
+          std::copy_n(base.parts.begin() + k * base.lights, base.lights,
+                      parts.begin() + i * base.lights);
+          if (base.lights)
+            std::copy_n(base.spreads.begin() + k * (base.lights + 1), base.lights + 1,
+                        spreads.begin() + i * (base.lights + 1));
+          moment[i] = base.moment[k];
+          taken[i] = spp;
+          if (!features.empty())
+            features[i] = base.features[k];
+          if (!hits.empty())
+            hits[i] = base.hits[k];
+          touch[i] = 0;
+          for (uint64_t bits = base.touch[k]; bits; bits &= bits - 1)
+            touch[i] |= renamed[std::countr_zero(bits)];
+        }
+      const auto marked = [&](int i) { return mark[i] != 0; };
+      if (!reuse.pilot) {
+        expose(0, base.pilot, 1, workers, set, lens, vapor, marked);
+        for (size_t i = 0; i < head.size(); ++i)
+          if (mark[i])
+            head[i] = sum[i];
+      }
+      expose(base.pilot, spp, 1, workers, set, lens, vapor, marked);
+    }
+    account(reuse, std::move(mark));
+    if (!reuse.save.empty() && !(reuse.accepted && reuse.changed.empty() &&
+                                 reuse.save == reuse.base))
+      keep(reuse, std::move(area));
+  }
+  void keep(Reuse &reuse, KeptFilm film) const {
+    auto pick = [&](const auto &from, auto &to, size_t each = 1) {
+      if (from.empty())
+        return;
+      to.reserve(film.pixels() * each);
+      for (int y = 0; y < width; ++y) {
+        const auto row = from.begin() + (size_t(y) * width + film.from) * each;
+        to.insert(to.end(), row, row + film.columns * each);
+      }
+    };
+    pick(sum, film.sum);
+    pick(head, film.head);
+    pick(moment, film.moment);
+    pick(touch, film.touch);
+    pick(features, film.features);
+    pick(hits, film.hits);
+    pick(parts, film.parts, film.lights);
+    pick(spreads, film.spreads, film.lights + 1);
+    // A film only saves time later. Failing to keep it must not lose the frame.
+    try {
+      film.write(reuse.save);
+      reuse.saved = true;
+    } catch (const std::exception &error) {
+      reuse.note = error.what();
+    }
+  }
+
+  // Give every dimmer its strength. The spread of the samples, which only the
+  // denoiser reads, is put together from that of each light on its own.
+  void relight(const std::vector<Dimmer> &dimmers) {
+    const size_t lights = dimmers.size();
+    if (std::all_of(dimmers.begin(), dimmers.end(), [](auto &d) { return equal(d.gain, V(1)); }))
+      return;
+    for (size_t i = 0; i < sum.size(); ++i) {
+      const float n = float(taken[i]);
+      if (!(n > 0))
+        continue;
+      V now = sum[i], rest = sum[i];
+      float spread = 0;
+      auto add = [&](size_t k, V part, float grown) {
+        spread += sq(grown) * max(0.f, spreads[i * (lights + 1) + k] / n - sq(photo::luma(part) / n));
+      };
+      for (size_t k = 0; k < lights; ++k) {
+        const V part = parts[i * lights + k], gain = dimmers[k].gain;
+        const float before = photo::luma(part);
+        now += part * (gain - V(1));
+        rest = rest - part;
+        add(k, part, before > 0 ? photo::luma(part * gain) / before : 0);
+      }
+      add(lights, rest, 1);
+      sum[i] = vmax(now, 0);
+      moment[i] = n * (spread + sq(photo::luma(sum[i]) / n));
+    }
+  }
+
 public:
   // The caller discards this object on any worker error or after delivery.
   // Return no frame until all slices have contributed.
   std::optional<Frame> add(int index, int slices, int w, int samples, int workers, bool linear,
                            const PhotoSet &set, const Lens &lens, const Lens &guide,
-                           const Vapor &vapor) {
+                           const Vapor &vapor, Reuse *reuse = nullptr) {
     if (slices < 1 || samples < 1 || samples > 256 || samples % slices || w < 1 ||
         index >= slices || index != next)
       throw std::invalid_argument("invalid shutter slice order or dimensions");
@@ -136,16 +411,33 @@ public:
         features.resize(sum.size());
       if (set.alpha)
         hits.assign(sum.size(), 0.f);
+      if (vapor.density > 0 && !set.scene.dimmers.empty())
+        throw std::invalid_argument("dimmers do not work in vapor");
+      if (const size_t lights = set.scene.dimmers.size()) {
+        parts.resize(sum.size() * lights);
+        spreads.resize(sum.size() * (lights + 1));
+      }
       if (!raw && set.neural)
         Oidn::shared(); // fail before the render, not after it
     } else if (width != w || spp != samples || count != slices || raw != linear || recipe != asked)
       throw std::invalid_argument("mismatched shutter slice settings");
+    const char *whole = set.noise > 0          ? "noise stops pixels at different counts"
+                        : count > 1            ? "shutter slices"
+                        : vapor.density > 0    ? "vapor"
+                                               : nullptr;
+    if (reuse && whole) {
+      reuse->note = std::string("films are not kept with this option: ") + whole;
+      account(*reuse, std::vector<unsigned char>(sum.size(), 1));
+    }
     if (set.noise > 0)
       adapt(workers, set, lens, vapor);
+    else if (reuse && !whole)
+      renew(*reuse, workers, set, lens, vapor);
     else
       expose(index, spp, count, workers, set, lens, vapor, [](int) { return true; });
     if (++next != count)
       return std::nullopt;
+    relight(set.scene.dimmers);
     return resolve(workers, set, guide);
   }
   // Straight alpha (0..1), one value per pixel, resolved from the primary-ray

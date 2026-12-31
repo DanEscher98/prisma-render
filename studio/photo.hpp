@@ -34,7 +34,10 @@ struct PhotoSet {
   std::optional<Sky> sun;
   Haze haze;
   Smoke smoke; // from $PRISMA_SMOKE, empty otherwise
-  Glowing glowing;
+  Glowing glowing, moving; // of the set, and of the movers
+  int reusePilot = 4, reuseGrow = 4;
+  float reuseTolerance = .02f;
+  bool blind = false; // no light that a ray meets by chance: no panel, sky or haze
   bool extras = false; // any light beyond the boxes and the panorama
 
   PhotoSet(const PhotoSet &) = delete;
@@ -100,19 +103,27 @@ struct PhotoSet {
     haze.g = r.option("haze_forward", 0, -.95f, .95f);
     haze.color = {r.option("haze_red", 1, 0, 1), r.option("haze_green", 1, 0, 1),
                   r.option("haze_blue", 1, 0, 1)};
-    haze.box = world->bounds();
+    haze.box = scene.setBounds();
     const V room = (haze.box.hi - haze.box.lo) * .25f + V(.5f);
     haze.box = {haze.box.lo - room, haze.box.hi + room};
-    if (!scene.skins.empty())
-      glowing.collect(scene);
+    if (!scene.skins.empty()) {
+      glowing.collect(scene, false);
+      moving.collect(scene, true);
+    }
     if (sun && !(photo::luma(sun->irradiance) > 0))
       sun->solid = 0; // below the horizon
-    extras = (sun && sun->solid > 0) || !glowing.panels.empty() || !scene.lamps.empty();
+    extras = (sun && sun->solid > 0) || !glowing.panels.empty() || !moving.panels.empty() ||
+             !scene.lamps.empty();
     if (!env.mean && boxes.empty() && !extras)
       boxes.emplace_back(V(-4, 6, 3), V(0, 1, 0), V(6, 5.7f, 5.4f), 5, 5, 1, 1, 0);
+    // How far to look for what changed when a kept film is reused (see Film).
+    reusePilot = int(r.option("reuse_pilot", 4, 1, 256));
+    reuseGrow = int(r.option("reuse_grow", 4, 0, 64));
+    reuseTolerance = r.option("reuse_tolerance", .02f, 0, 1);
     physical = energy || metalEdge > 0 || glassRough > 0 || dispersion > 0;
     r.endOptions();
     smoke.load();
+    blind = boxes.empty() && gain == 0 && !sun && !haze && !smoke;
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
   }
@@ -291,32 +302,41 @@ struct PhotoSet {
                          : 0;
   }
   // One sample per kind of light, weighted against the scattering sample.
+  // `touched` gains the bit of every mover that stopped or gave a sample.
+  // `parts` gains the share of each dimmer, times what the path has `carried`.
   template <class Receiver, class At>
-  V direct(V o, const Receiver &receiver, const photo::PathSamples &s, At at) const {
+  V direct(V o, const Receiver &receiver, const photo::PathSamples &s, At at,
+           uint64_t *touched, V carried = V(1), V *parts = nullptr) const {
     PRISMA_TIME(direct);
     V sum;
     auto visibleTo = [&](V d, float t) {
       Ray shadow{o, d};
       if (plane(shadow) < t ||
-          scene.trace<true>(*world, shadow, t, alphaSeed(s, 1)).id >= 0)
+          scene.trace<true>(*world, shadow, t, alphaSeed(s, 1), touched).id >= 0)
         return false;
       float near = t - eps, dummy = 0;
       return emitter(shadow, near, dummy) < 0;
     };
-    auto sample = [&](V d, float t, const V *panel, float pdf) {
+    auto sample = [&](V d, float t, const V *panel, float pdf, uint64_t mover = 0,
+                      int part = -1) {
       if (!receiver.faces(d) || pdf <= 0 || !visibleTo(d, t))
         return;
       auto f = receiver(d);
       if (f.pdf <= 0)
         return;
+      if (touched)
+        *touched |= mover;
       float dummy = 0;
       // Only project an environment direction into the panorama if visible.
       V light = panel ? *panel : sky(d, dummy);
       if (haze)
         light *= haze.transmit({o, d}, t);
       if (smoke)
-        light *= smoke.transmit({o, d}, t, at(5));
-      sum += light * f.value * (photo::powerWeight(pdf, f.pdf) / pdf);
+        light *= smoke.transmit({o, d}, t, at(5), touched);
+      const V got = light * f.value * (photo::powerWeight(pdf, f.pdf) / pdf);
+      sum += got;
+      if (parts && part >= 0)
+        parts[part] += carried * got;
     };
     if (!boxes.empty()) {
       auto &b = boxes[min(int(at(4) * boxes.size()), int(boxes.size()) - 1)];
@@ -341,12 +361,11 @@ struct PhotoSet {
       sample(unit(x * (r * cosf(phi)) + y * (r * sinf(phi)) + sun->toSun * c), 1e14f, &light,
              1 / sun->solid);
     }
-    if (!glowing.panels.empty()) {
-      const auto it = std::upper_bound(glowing.cdf.begin(), glowing.cdf.end(),
-                                       double(at(16)) * glowing.power);
+    auto shine = [&](const Glowing &table, float pick, float u, float v) {
+      const auto it =
+          std::upper_bound(table.cdf.begin(), table.cdf.end(), double(pick) * table.power);
       const auto &panel =
-          glowing.panels[min(size_t(it - glowing.cdf.begin()), glowing.panels.size() - 1)];
-      float u = at(17), v = at(18);
+          table.panels[min(size_t(it - table.cdf.begin()), table.panels.size() - 1)];
       if (u + v > 1) {
         u = 1 - u;
         v = 1 - v;
@@ -359,9 +378,14 @@ struct PhotoSet {
       if (abs(c) > 1e-4f && t > 4 * eps) {
         const V light = skin.light(
             Vertex({}, {}, {}, panel.ta * (1 - u - v) + panel.tb * u + panel.tc * v));
-        sample(d, t - max(2 * world->away(o), t * 1e-4f), &light, glowing.density(skin, t, c));
+        sample(d, t - max(2 * world->away(o), t * 1e-4f), &light, table.density(skin, t, c),
+               panel.mover, skin.part);
       }
-    }
+    };
+    if (!glowing.panels.empty())
+      shine(glowing, at(16), at(17), at(18));
+    if (!moving.panels.empty())
+      shine(moving, at(22), at(20), at(21));
     if (!scene.lamps.empty()) {
       auto arrives = [&](const Lamp &l, V &d, float &t) {
         if (l.kind == Lamp::Sun) {
@@ -400,16 +424,17 @@ struct PhotoSet {
   // `coverage`, when given, is set once from the primary ray: 1 for real
   // scene geometry, 0 for the floor/backdrop/sky. This is the alpha signal;
   // it never changes beauty, so it costs nothing when the caller omits it.
+  // `parts`, when given, gains the share of the light that each dimmer gave.
   V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr,
-          float *coverage = nullptr) const {
+          float *coverage = nullptr, uint64_t *touched = nullptr, V *parts = nullptr) const {
     // Branch once per camera ray; the legacy instantiation has no per-hit
     // material option tests or extra path dimensions.
-    return physical ? tracePath<true>(ray, sample, vapor, seen, coverage)
-                    : tracePath<false>(ray, sample, vapor, seen, coverage);
+    return physical ? tracePath<true>(ray, sample, vapor, seen, coverage, touched, parts)
+                    : tracePath<false>(ray, sample, vapor, seen, coverage, touched, parts);
   }
   template <bool Physical>
   V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen,
-              float *coverage) const {
+              float *coverage, uint64_t *touched, V *parts) const {
     Ray primary = ray;
     V result, weight(1);
     float prev = 0, first = 1e15f;
@@ -421,7 +446,10 @@ struct PhotoSet {
       photo::PathSamples s{sample, depth};
       V groundNormal;
       float ground = plane(ray, &groundNormal), pdf = 0;
-      auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0));
+      // The last ray only looks for such light. Without any, what it meets is
+      // of no consequence.
+      auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0),
+                           blind && depth == bounces ? nullptr : touched);
       float t = min(h.t, ground);
       int light = emitter(ray, t, pdf);
       if (depth == 0) {
@@ -433,7 +461,8 @@ struct PhotoSet {
         const float share = 1 - expf(-haze.density * (to - from));
         const V p = ray.at(from - log1pf(-s.extra(0) * share) / haze.density);
         result += weight * haze.color * share *
-                  direct(p, InHaze{haze, ray.d}, s, [&](int i) { return s.extra(i + 10); });
+                  direct(p, InHaze{haze, ray.d}, s, [&](int i) { return s.extra(i + 10); }, touched,
+                         weight * haze.color * share, parts);
         if (depth == bounces)
           weight *= 1 - share;
         else if (s.extra(1) < share) {
@@ -461,7 +490,7 @@ struct PhotoSet {
       if (smoke) {
         float through;
         const float jitter = u01(hash32(hash32(s.pixel) + 0x9e3779b9u * uint32_t(s.row * 33 + s.depth)));
-        const V got = smoke.march(ray, t, jitter, through);
+        const V got = smoke.march(ray, t, jitter, through, touched);
         result += weight * got;
         if (seen && through < .5f) { // the denoiser's guide: mostly smoke, so keep its surface out of it
           seen->albedo += V(1);
@@ -543,10 +572,16 @@ struct PhotoSet {
           const auto &skin = scene.skins[obj.ink];
           m.color = m.color * world->tint(h);
           skin.apply(m, v);
-          if (skin.lit)
-            result += weight * skin.light(v) *
-                      (prev > 0 ? photo::powerWeight(prev, glowing.density(skin, t, dot(g, ray.d)))
+          if (skin.lit) {
+            const V got = weight * skin.light(v) *
+                      (prev > 0 ? photo::powerWeight(
+                                      prev, (scene.moverBit(world->object(h)) ? moving : glowing)
+                                                .density(skin, t, dot(g, ray.d)))
                                 : 1);
+            result += got;
+            if (parts && skin.part >= 0)
+              parts[skin.part] += got;
+          }
           if (skin.normal) {
             float side = 1;
             const V tangent = world->tangent(h, n, side);
@@ -568,7 +603,8 @@ struct PhotoSet {
       }
       V origin = p + g * away;
       result += weight * direct(origin, OnSurface<Physical>{g, bsdf}, s,
-                                [&](int i) { return i < 14 ? s.at(i) : s.extra(i); });
+                                [&](int i) { return i < 14 ? s.at(i) : s.extra(i); }, touched,
+                                weight, parts);
       V d = bsdf.sample(s.at(10), s.at(11), s.at(12));
       if (dot(g, d) <= 0)
         break;

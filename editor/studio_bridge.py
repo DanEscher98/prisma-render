@@ -382,6 +382,10 @@ class ImportModel:
     def names(self):
         return {node.name: node.material for node in self.objects}
 
+    def layers(self):
+        """The editor keeps no films, so its parts need no movers."""
+        return None
+
     def command(self):
         slot = {key: i for i, key in enumerate(self.materials)}
         return " ".join(

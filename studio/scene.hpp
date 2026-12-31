@@ -26,6 +26,7 @@ struct Skin {
   int alpha = Opaque;
   float cutoff = .5f, opacity = 1, bump = 1;
   bool lit = false; // emission is not zero
+  int part = -1;    // its place among the dimmers
   // Fraction of light the surface stops at this point.
   float cover(const Vertex &v) const {
     float a = 1;
@@ -54,6 +55,12 @@ struct Skin {
     return unit(tangent * (q.x * bump) - cross(n, tangent) * (side * q.y * bump) +
                 n * max(.01f, q.z));
   }
+};
+// A light whose strength is applied when the picture is developed. It is traced
+// at a fixed emission, so what was traced serves any strength and colour.
+struct Dimmer {
+  int ink;
+  V gain, actual; // actual: the emission to put back afterwards
 };
 struct Instance {
   std::shared_ptr<const Mesh> shape;
@@ -339,9 +346,13 @@ struct Scene {
   World world;
   std::vector<Ink> palette;
   std::vector<Skin> skins; // empty, or one per palette entry
+  std::vector<Dimmer> dimmers;
   std::vector<Lamp> lamps;
   bool cutouts = false;
   std::vector<Instance> objects;
+  // Which mover each object belongs to: 0 for the set, else 1..63. Empty when
+  // the scene declares none. An update clears it.
+  std::vector<uint8_t> layer;
   std::map<std::string, std::shared_ptr<Mesh>> cache;
   std::map<std::string, std::shared_ptr<const Image>> images;
   Checkpoints checkpoints;
@@ -351,21 +362,58 @@ struct Scene {
   Scene(const Scene &) = delete;
   Scene &operator=(const Scene &) = delete;
 
+  // One bit per mover, none for the set.
+  uint64_t moverBit(int object) const {
+    return layer.empty() || !layer[object] ? 0 : uint64_t(1) << (layer[object] - 1);
+  }
+  // The movers that keep this light away: none when the set stops it as well,
+  // because then it stays dark whatever the movers do. `found` is one of them.
+  uint64_t shades(const World &w, Ray ray, float tmax, uint64_t found) const {
+    const uint32_t solid = cutouts ? visible & ~(1u << Cutout) : visible;
+    float start = 0;
+    for (int step = 0; step < 64 && start < tmax; ++step) {
+      const V from = ray.at(start);
+      const Contact h = w.trace(Ray{from, ray.d}, solid, tmax - start);
+      if (h.id < 0)
+        break;
+      const uint64_t bit = moverBit(w.object(h));
+      if (!bit)
+        return 0;
+      found |= bit;
+      start += h.t + w.away(from + ray.d * h.t);
+    }
+    return found;
+  }
   // The first surface that stops the light. Cutouts let some of it through:
   // a mask by its threshold, a blend in proportion, decided by `seed`.
+  // `touched` gains the bit of every mover the ray's outcome depends on, also
+  // of those it passes through.
   template <bool any = false>
-  Contact trace(const World &w, Ray ray, float tmax, uint32_t seed) const {
-    if (!cutouts) [[likely]]
-      return w.trace<any>(ray, visible, tmax);
+  Contact trace(const World &w, Ray ray, float tmax, uint32_t seed,
+                uint64_t *touched = nullptr) const {
+    auto met = [&](const Contact &h, bool stopped = any) {
+      if (!touched || h.id < 0)
+        return;
+      if (const uint64_t bit = moverBit(w.object(h)))
+        *touched |= stopped ? shades(w, ray, tmax, bit) : bit;
+    };
+    if (!cutouts) [[likely]] {
+      const auto h = w.trace<any>(ray, visible, tmax);
+      met(h);
+      return h;
+    }
     if constexpr (any)
-      if (auto h = w.trace<true>(ray, visible & ~(1u << Cutout), tmax); h.id >= 0)
+      if (auto h = w.trace<true>(ray, visible & ~(1u << Cutout), tmax); h.id >= 0) {
+        met(h);
         return h;
+      }
     const uint32_t select = any ? 1u << Cutout : visible;
     float start = 0;
     for (int layer = 0;; ++layer) {
       const V from = ray.at(start);
       Contact h = w.trace(Ray{from, ray.d}, select, tmax - start);
       h.t += start;
+      met(h, false);
       if (h.id < 0 || w.kind(h) != Cutout || layer == 256)
         return h;
       const auto &skin = skins[objects[w.object(h)].ink];
@@ -493,9 +541,71 @@ struct Scene {
     skins.swap(coats);
     lamps.swap(lights);
     objects.swap(next);
+    layer.clear();
+    dimmers.clear();
     cutouts = holes;
     skipped = missing;
     return mode;
+  }
+
+  // `layers N id...`: the mover of every object, after an update.
+  void setLayers(Reader &r) {
+    std::vector<uint8_t> ids(r.count());
+    if (ids.size() != objects.size())
+      throw std::invalid_argument("expected one layer per part");
+    for (auto &id : ids)
+      id = uint8_t(r.count(63));
+    r.end();
+    layer.swap(ids);
+  }
+  static constexpr int maxDimmers = 8;
+  // `lights N [ink, emission to trace with, gain]...`, for the next render.
+  void setLights(Reader &r) {
+    restoreLights();
+    std::vector<std::pair<Dimmer, V>> list(r.count(maxDimmers));
+    for (auto &[d, traced] : list) {
+      d.ink = r.count(int(skins.size()) - 1);
+      traced = r.vec();
+      d.gain = r.vec();
+    }
+    r.end();
+    for (auto &[d, traced] : list) {
+      auto &skin = skins[d.ink];
+      if (skin.part >= 0)
+        throw std::invalid_argument("a light was named twice");
+      d.actual = skin.emission;
+      skin.part = int(dimmers.size());
+      relight(skin, traced);
+      dimmers.push_back(d);
+    }
+  }
+  void restoreLights() {
+    for (const auto &d : dimmers) {
+      relight(skins[d.ink], d.actual);
+      skins[d.ink].part = -1;
+    }
+    dimmers.clear();
+  }
+  static void relight(Skin &skin, V emission) {
+    skin.emission = emission;
+    skin.lit = max(emission.x, max(emission.y, emission.z)) > 0;
+  }
+  // Bounds of the parts that are no movers.
+  Box setBounds() const {
+    if (layer.empty())
+      return world.bounds();
+    Box box;
+    bool any = false;
+    if (world.instanced()) {
+      const auto boxes = world.boxes(objects.size());
+      for (size_t i = 0; i < boxes.size(); ++i)
+        if (!layer[i] && !objects[i].shape->faces.empty())
+          box.add(boxes[i]), any = true;
+    } else
+      for (const auto &v : mesh.points)
+        if (!layer[int(v.attr.x)])
+          box.add(v.p), any = true;
+    return any ? box : world.bounds();
   }
 
 private:
@@ -551,8 +661,7 @@ private:
     coats.resize(slots);
     for (int n = r.count(); n > 0; --n) {
       auto &skin = coats.at(r.count(int(slots) - 1));
-      skin.emission = r.vec();
-      skin.lit = max(skin.emission.x, max(skin.emission.y, skin.emission.z)) > 0;
+      relight(skin, r.vec());
       skin.alpha = r.count(Skin::Blend);
       skin.cutoff = r.number();
       skin.opacity = r.number();

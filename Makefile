@@ -229,3 +229,9 @@ build/test-dynamics: tests/dynamics.cpp $(HEADERS) | build
 check-create: build/test-dynamics build/studio
 	./build/test-dynamics
 	python3 tests/check_create.py
+
+# === kept-films ===
+.PHONY: check-incremental
+check-incremental: build/studio
+	python3 tests/check_incremental.py
+# === /kept-films ===

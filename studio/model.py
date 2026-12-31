@@ -474,6 +474,15 @@ class Model:
             names[key] = look
         return names
 
+    def layers(self):
+        """The worker's number for the mover of every part, or None without movers."""
+        if not self.imported or not any(self.imported.movers):
+            return None
+        from incremental import numbers
+
+        ids = numbers(self.imported.movers)
+        return [0] * len(self.objects) + [ids.get(name, 0) for name in self.imported.movers]
+
     def resolve(self, key, depth):
         require(
             depth <= 64 and key in self.nodes,

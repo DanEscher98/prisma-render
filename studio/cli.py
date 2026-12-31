@@ -14,6 +14,7 @@ from pathlib import Path
 from animation import CameraPath, frame_count, slice_times
 import device
 import export
+import incremental
 import photo
 from imported import SUFFIXES
 from model import (
@@ -171,6 +172,9 @@ class Session:
     def adopt(self, model, t, start):
         """Send a model to the worker. The old one stays if that fails."""
         mode, ms, tri, unique, *rest = self.request(model.command())
+        layers = model.layers()
+        if layers:
+            self.request(tokens(["layers", len(layers), *layers]))
         bounds, extra = rest[:6], rest[6:]
         self.model, self.time = model, t
         notes = list(model.notes)
@@ -272,7 +276,7 @@ class Session:
         fields(
             opts,
             "out" if view is None else "",
-            "width spp workers depth webgpu allow_software progressive vapor photo device",
+            "width spp workers depth webgpu allow_software progressive vapor photo device film film_mask",
         )
         legacy_gpu = opts.get("webgpu", False)
         mode = opts.get("device", "cpu")
@@ -324,6 +328,12 @@ class Session:
                     not in {f"{step:03}.ppm" for step in (1, 4, 16, 64) if step < spp},
                     "final path conflicts with a progressive checkpoint",
                 )
+        film = Path(require_path(opts["film"])) if "film" in opts else None
+        require(film is None or (extra and view is None and not legacy_gpu and mode != "gpu"),
+                "--film needs --photo and the CPU")
+        mask = opts.get("film_mask")
+        require(mask is None or (film and isinstance(mask, str) and mask.endswith(".png")),
+                "--film-mask needs --film and a .png path")
         linear = path.endswith(".exr")
         require(not (legacy_gpu and linear), "EXR needs CPU linear pixels for Fast")
         vapor = [0, 0, 0, 1, 0, 0]
@@ -369,10 +379,16 @@ class Session:
             meta = {"backend": "cpu"}
             if extra:
                 meta = {"backend": "photoreal", "bounces": opts["photo"].get("bounces", 7)}
+            if film:
+                base, gains = self.offer_film(film, path, opts["photo"], camera, w, spp)
             body = self.request(tokens([
                 ("photo-" if extra else "") + ("linear" if linear else "pixels"),
                 w, spp, workers, depth, *camera, *extra,
             ]))
+            if film:
+                meta["film"] = incremental.report(self.request("film-report"), base)
+                if gains:
+                    meta["film"]["dimmed"] = gains
             return body, meta
 
         unsupported = ""
@@ -382,6 +398,8 @@ class Session:
             )
             if workers and not unsupported:
                 unsupported = "WebGPU does not support a CPU worker override"
+            if film and not unsupported:
+                unsupported = "WebGPU does not keep films"
         elif fast_gpu:
             if linear:
                 unsupported = "Fast WebGPU cannot produce linear EXR pixels"
@@ -420,8 +438,12 @@ class Session:
                 else f"P6\n{w} {w}\n255\n".encode() + rgb
             )
         )
+        written = save(path, body) if view is None else {"png": body}
+        if mask:  # after the picture, which must not be lost over it
+            grey = self.request("film-mask").replace(b"\1", b"\xff")
+            save(mask, export.png(w, bytes(v for v in grey for _ in range(3))))
         return dict(
-            **(save(path, body) if view is None else {"png": body}),
+            **written,
             requested_device=mode,
             width=w,
             spp=spp,
@@ -430,6 +452,21 @@ class Session:
             render_ms=None if meta.get("fallback") else render_ms,
             total_ms=None if meta.get("fallback") else elapsed(start),
         )
+
+    def offer_film(self, folder, out, options, view, width, spp):
+        """Tell the worker which film to start from and where to keep the new one."""
+        folder.mkdir(parents=True, exist_ok=True)
+        # Vapor and adaptive sampling need every light at its own strength.
+        plain = not options.get("noise") and not view[-2]
+        lights = incremental.dimmers(self.model) if plain else {}
+        key, movers = incremental.identity(ROOT, self.model, options, view, width, spp, lights)
+        own = folder / (Path(out).stem + ".film")
+        base = incremental.choose(folder, own, key, movers)
+        if lights:
+            self.request(incremental.lights_command(self.model, lights))
+        self.request(incremental.command(key, base, own, movers))
+        gains = {name: gain for name, (_, gain) in lights.items() if set(gain) != {1}}
+        return base, gains
 
     def animate(self, opts):
         begin = now()
@@ -631,6 +668,13 @@ def main():
                 help="save intermediate WebGPU PPMs",
             )
             p.add_argument("--allow-software", action="store_true")
+            p.add_argument(
+                "--film",
+                metavar="DIRECTORY",
+                help="keep this frame's samples there, and trace only what changed since",
+            )
+            p.add_argument("--film-mask", metavar="OUT.png",
+                           help="with --film: a picture of the pixels traced again")
         if name in ("preview", "render", "benchmark"):
             p.add_argument("--device", choices=("auto", "cpu", "gpu"),
                            help="render device (default cpu)")
@@ -739,6 +783,8 @@ def main():
                     "progressive",
                     "vapor",
                     "photo",
+                    "film",
+                    "film_mask",
                 )
                 and v is not None
             }

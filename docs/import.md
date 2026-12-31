@@ -46,6 +46,9 @@ Put the light in a [photo file](photoreal.md):
 clear air beyond its last object. It works with any lighting, also in scenes
 made in Studio, and can double the time per sample.
 
+To render a frame again after moving one character, see
+[Trace again only what changed](incremental.md).
+
 ## Change it without touching the file
 
 A document can import a model and edit it by name. The path is relative to the

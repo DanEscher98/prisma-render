@@ -77,6 +77,7 @@ class Look:
         self.color, self.metal, self.rough = list(color), metal, rough
         self.ior, self.coat, self.anisotropy = 1, 0, 0
         self.emission = [0, 0, 0]
+        self.reference = None  # emission to trace with, if the light may be dimmed
         self.alpha, self.cutoff, self.opacity, self.bump = 0, 0.5, 1, 1
         self.maps = [None, None, None, None]  # colour, roughness + metal, normal, glow
 
@@ -111,6 +112,7 @@ class Imported:
         self.looks = {}  # name -> Look
         self.known = {}  # worker text of a shape -> its number
         self.instances = []  # (name, shape index, material name, position mm, axes)
+        self.movers = []  # name of the mover of each instance, or None for the set
         self.images = []  # (path hex, offset, size, stamp)
         self.lamps = []
         self.notes = {}
@@ -161,10 +163,11 @@ class Imported:
                 self.lo[k] = min(self.lo[k], middle - reach)
                 self.hi[k] = max(self.hi[k], middle + reach)
 
-    def place(self, name, shape, look, m, scale):
+    def place(self, name, shape, look, m, scale, mover=None):
         """`scale` is what the worker already applied to the vertices."""
         axes = [c * 1000 / scale for column in m[0] for c in column]
         self.instances.append((name, shape, look, [x * 1000 for x in m[1]], axes))
+        self.movers.append(mover)
 
     def frame(self):
         """A three-quarter view of everything, used when the file has no camera."""
@@ -463,7 +466,9 @@ class Gltf:
         look.bump = (data.get("normalTexture") or {}).get("scale", 1)
         strength = extra.get("KHR_materials_emissive_strength", {}).get("emissiveStrength", 1)
         look.emission = [x * strength for x in data.get("emissiveFactor", (0, 0, 0))]
+        look.reference = self.dimmer(data)
         if "KHR_materials_unlit" in extra:
+            look.reference = None
             # Unlit colours are finished: scans and stylised art. Show them as
             # light, with nothing left to reflect.
             look.emission, look.maps[3] = list(base[:3]), look.maps[0]
@@ -635,14 +640,16 @@ class Gltf:
             roots = [i for i in range(len(nodes)) if i not in inner]
         world = {}
         order = []
-        stack = [(i, IDENTITY) for i in reversed(roots)]
+        self.movers = {}  # node -> its mark, or the nearest one above it
+        stack = [(i, IDENTITY, None) for i in reversed(roots)]
         while stack:
-            i, parent = stack.pop()
+            i, parent, mover = stack.pop()
             if i in world or not 0 <= i < len(nodes):
                 continue
             world[i] = compose(parent, self.local(nodes[i]))
             order.append(i)
-            stack.extend((c, world[i]) for c in reversed(nodes[i].get("children", [])))
+            self.movers[i] = mover = self.mark(nodes[i]) or mover
+            stack.extend((c, world[i], mover) for c in reversed(nodes[i].get("children", [])))
         needed = set(self.doc.get("extensionsRequired", []))
         for i in order:
             node = nodes[i]
@@ -662,6 +669,27 @@ class Gltf:
             self.out.note("the file needs compressed geometry, which is not decoded")
         self.exposure()
         return self.out.finish()
+
+    def dimmer(self, material):
+        """`"extras": {"prisma_light": [r, g, b]}`: the light at full strength."""
+        extras = material.get("extras")
+        value = extras.get("prisma_light") if isinstance(extras, dict) else None
+        if value is None:
+            return None
+        if (isinstance(value, list) and len(value) == 3 and max(value) > 0
+                and all(isinstance(x, (int, float)) and 0 <= x < math.inf for x in value)):
+            return [float(x) for x in value]
+        self.out.note("a prisma_light mark that is not a colour was ignored")
+        return None
+
+    def mark(self, node):
+        """`"extras": {"prisma_mover": "name"}`: what changes while the set stays."""
+        extras = node.get("extras")
+        name = extras.get("prisma_mover") if isinstance(extras, dict) else None
+        if name is None or (isinstance(name, str) and name):
+            return name
+        self.out.note("a prisma_mover mark without a name was ignored")
+        return None
 
     def mesh(self, node, world, i):
         primitives = self.list("meshes")[node["mesh"]]["primitives"]
@@ -692,7 +720,7 @@ class Gltf:
             shape, look, scale, (lo, hi) = found
             for m in placed:
                 key = self.out.unique(name, f"part_{i}")
-                self.out.place(key, shape, look, m, scale)
+                self.out.place(key, shape, look, m, scale, self.movers[i])
                 self.out.cover(lo, hi, m)
 
     def camera(self, i, m):

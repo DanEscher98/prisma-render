@@ -65,7 +65,8 @@ static void sendLinear(const Frame &frame) {
 }
 
 static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
-                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1) {
+                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1,
+                   Reuse *reuse = nullptr) {
   int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
@@ -86,7 +87,8 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     auto &film = shutter ? *shutter : single;
     if (!film)
       film.emplace();
-    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor);
+    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor,
+                            reuse);
     if (!result) {
       std::cout << "ok slice\n";
       return;
@@ -193,6 +195,8 @@ int main() {
   std::cout << std::setprecision(9);
   Scene scene;
   std::optional<Film> shutter;
+  std::optional<Reuse> reuse; // for the next photo render, then its report
+  bool reused = false;
   std::string line;
   while (std::getline(std::cin, line)) {
     try {
@@ -210,6 +214,29 @@ int main() {
             std::cout << " " << v[j] * 100;
         std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat")
                   << '\n';
+      } else if (command == "layers") {
+        scene.setLayers(r);
+        std::cout << "ok layers\n";
+      } else if (command == "lights") {
+        scene.setLights(r);
+        std::cout << "ok lights\n";
+      } else if (command == "film") {
+        reuse = Reuse::read(r);
+        reused = false;
+        std::cout << "ok film\n";
+      } else if (command == "film-report" || command == "film-mask") {
+        r.end();
+        if (!reuse || !reused)
+          throw std::invalid_argument("no render has used a film");
+        if (command == "film-mask")
+          send({reuse->mask.begin(), reuse->mask.end()});
+        else {
+          std::cout << "ok " << reuse->accepted << ' ' << reuse->saved << ' ' << reuse->traced << ' '
+                    << reuse->reused << ' ' << reuse->pilot << ' ' << reuse->changed.size();
+          for (const auto &name : reuse->changed)
+            std::cout << ' ' << name;
+          std::cout << ' ' << reuse->note << '\n';
+        }
       } else if (command == "primitive") {
         auto local = makeShape(r);
         r.end();
@@ -231,8 +258,12 @@ int main() {
         photoDevelop(scene, r);
       else if (command == "pixels" || command == "linear")
         pixels(scene, r, command == "linear", false);
-      else if (command == "photo-linear" || command == "photo-pixels")
-        pixels(scene, r, command == "photo-linear", true);
+      else if (command == "photo-linear" || command == "photo-pixels") {
+        const bool film = reuse && !reused;
+        reused = reused || film;
+        pixels(scene, r, command == "photo-linear", true, nullptr, 0, 1, film ? &*reuse : nullptr);
+        scene.restoreLights();
+      }
       else if (command == "coverage") {
         int w = r.count(1024);
         V eye = r.vec(), target = r.vec();
@@ -299,6 +330,8 @@ int main() {
         throw std::invalid_argument("unknown command");
     } catch (const std::exception &e) {
       shutter.reset();
+      reuse.reset();
+      scene.restoreLights();
       std::cout << "error " << e.what() << '\n';
     }
     std::cout.flush();

@@ -59,6 +59,12 @@ EXTENSIONS = {
     # Straight alpha from primary-ray coverage: 1 for real geometry, 0 for the
     # floor/backdrop/sky. Forces CPU (see device.unsupported_photo).
     "alpha": ("alpha", 0, 1),
+    # With --film: samples that look for what changed, how many pixels around
+    # each one count, and the change there, as a share of the light, below which
+    # it is reused. 0 also traces whatever a changed mover ever touched.
+    "reuse_pilot": ("reuse_pilot", 1, 256),
+    "reuse_grow": ("reuse_grow", 0, 64),
+    "reuse_tolerance": ("reuse_tolerance", 0, 1),
 }
 
 FLAGS = {"blue_noise", "oidn", "detail", "energy", "alpha"}
