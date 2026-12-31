@@ -1,5 +1,6 @@
 #pragma once
 #include "math.hpp"
+#include "profile.hpp"
 #if defined(__AVX2__)
 #include <immintrin.h>
 #elif defined(__SSE2__)
@@ -144,7 +145,15 @@ struct Tree {
     float rival = best;
     auto doubtful = [&] {
       constexpr float rim = 1e-3f;
-      return beyond(best) >= rival || min(hu, hv) < rim || hu + hv > 1 - rim;
+      const bool near_rival = beyond(best) >= rival,
+                 on_rim = min(hu, hv) < rim || hu + hv > 1 - rim;
+#ifdef PRISMA_PROFILE
+      if (near_rival)
+        PRISMA_COUNT(doubt_rival);
+      else if (on_rim)
+        PRISMA_COUNT(doubt_rim);
+#endif
+      return near_rival || on_rim;
     };
     float reach = Any ? best : beyond(best);
     F limit = reach;
@@ -154,6 +163,7 @@ struct Tree {
     int top = 0, index = 0;
     for (;;) {
       if (index >= 0) {
+        PRISMA_COUNT(wide_nodes);
         const Node &n = nodes[index];
         auto plane = [](const float *p, F o, F i) { return (F(p) - o) * i; };
         const F lo = upper(
@@ -199,6 +209,7 @@ struct Tree {
         }
       } else {
         for (const Pack *p = &packs[~index];; ++p) {
+          PRISMA_COUNT(wide_packs);
           auto dot3 = [](F ax, F ay, F az, F bx, F by, F bz) {
             return ax * bx + ay * by + az * bz;
           };

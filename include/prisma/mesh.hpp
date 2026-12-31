@@ -418,8 +418,26 @@ public:
     if (bounds().near(ray.o, inv, tmax) >= tmax || !(root.mask & select))
       return hit;
     // Few rays are in doubt. The binary tree settles them, so pixels stay the same.
-    if (wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id))
+    bool doubt;
+    {
+#ifdef PRISMA_PROFILE
+      const profile::Scope timed(any ? profile::t_shadow_wide : profile::t_closest_wide);
+      ++profile::local.count[any ? profile::n_shadow_rays : profile::n_closest_rays];
+#endif
+      doubt = wide.trace<any>(ray, inv, select, hit.t, hit.u, hit.v, hit.id);
+    }
+#ifdef PRISMA_NO_DOUBT
+    doubt = false; // for measuring only: what the second look costs and what it changes
+#endif
+    if (doubt) {
+#ifdef PRISMA_PROFILE
+      const profile::Scope timed(any ? profile::t_shadow_binary : profile::t_closest_binary);
+      ++profile::local.count[any ? profile::n_shadow_fallbacks : profile::n_closest_fallbacks];
+      if (hit.id >= 0)
+        ++profile::local.doubted[int(points[faces[hit.id].a].attr.x)];
+#endif
       return traceBinary<any>(ray, select, tmax);
+    }
     return hit;
 #else
     return traceBinary<any>(ray, select, tmax);
@@ -446,6 +464,7 @@ public:
         continue;
       int index = entry.node;
       while (index >= 0) {
+        PRISMA_COUNT(binary_nodes);
         const auto &branch = branches[index];
         auto d = slabs.near(branch);
         bool a = d[0] < hit.t && (branch.child[0].mask & select);
@@ -463,6 +482,7 @@ public:
         continue;
       int from = ~index;
       for (int j = from, end = tri[from].end; j < end; j++) {
+        PRISMA_COUNT(binary_triangles);
         const auto &t = tri[j];
         if (!(t.mask & select))
           continue;

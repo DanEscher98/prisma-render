@@ -1,5 +1,6 @@
 #pragma once
 #include <prisma/math.hpp>
+#include <prisma/profile.hpp>
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -102,6 +103,7 @@ struct Sampler {
     return ((i % n) + n) % n;
   }
   V sample(float s, float t, bool color, float *alpha = nullptr) const {
+    PRISMA_COUNT(texture_samples);
     // Texture coordinates of a broken export must not index out of range.
     float u = matrix[0] * s + matrix[1] * t + matrix[2], v = matrix[3] * s + matrix[4] * t + matrix[5];
     if (!(abs(u) < 1e5f && abs(v) < 1e5f))

@@ -4,6 +4,15 @@
 #include <optional>
 
 namespace workbench {
+// With PRISMA_CROP916 only the columns a 9:16 picture keeps are sampled, with a
+// margin of 20 for the denoiser. The image stays square.
+inline bool outsideCrop([[maybe_unused]] int x, [[maybe_unused]] int width) {
+#ifdef PRISMA_CROP916
+  return x < width * 7 / 32 - 20 || x > width * 25 / 32 + 20;
+#else
+  return false;
+#endif
+}
 // One photographic frame. Samples accumulate over one or more poses (shutter
 // slices), optionally stopping early where the pixel is already clean, and are
 // then denoised once. A plain render is one slice of every sample.
@@ -22,8 +31,11 @@ class Film {
   template <class Pick>
   void expose(int from, int to, int stride, int workers, const PhotoSet &set, const Lens &lens,
               const Vapor &vapor, Pick pick) {
+    PRISMA_TIME(expose);
     prisma::detail::parallelRows(width, workers, [&](int y) {
       for (int x = 0; x < width; ++x) {
+        if (outsideCrop(x, width))
+          continue;
         const int i = y * width + x;
         if (!pick(i))
           continue;
@@ -65,6 +77,8 @@ class Film {
       std::vector<unsigned char> noisy(sum.size());
       prisma::detail::parallelRows(width, workers, [&](int y) {
         for (int x = 0; x < width; ++x) {
+          if (outsideCrop(x, width))
+            continue;
           float error = 0, light = 0;
           int n = 0;
           for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
@@ -81,6 +95,8 @@ class Film {
       bool any = false;
       for (int y = 0; y < width; ++y)
         for (int x = 0; x < width; ++x) {
+          if (outsideCrop(x, width))
+            continue;
           bool keep = false;
           for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
             for (int u = max(0, x - 1); u <= min(width - 1, x + 1); ++u)
@@ -161,6 +177,7 @@ public:
 
 private:
   Frame resolve(int workers, const PhotoSet &set, const Lens &guide) {
+    PRISMA_TIME(resolve);
     Frame frame{std::move(sum)};
     std::vector<float> spread(set.denoise && !raw && !set.neural ? taken.size() : 0);
     std::vector<V> albedo, normal;

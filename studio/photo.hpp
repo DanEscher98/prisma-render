@@ -290,6 +290,7 @@ struct PhotoSet {
   // One sample per kind of light, weighted against the scattering sample.
   template <class Receiver, class At>
   V direct(V o, const Receiver &receiver, const photo::PathSamples &s, At at) const {
+    PRISMA_TIME(direct);
     V sum;
     auto visibleTo = [&](V d, float t) {
       Ray shadow{o, d};
@@ -409,7 +410,9 @@ struct PhotoSet {
     float prev = 0, first = 1e15f;
     Medium medium;
     int channel = -1;
+    PRISMA_COUNT(paths);
     for (int depth = 0; depth <= bounces; ++depth) {
+      PRISMA_COUNT(vertices);
       photo::PathSamples s{sample, depth};
       V groundNormal;
       float ground = plane(ray, &groundNormal), pdf = 0;
@@ -470,6 +473,7 @@ struct PhotoSet {
         n = g = groundNormal;
         m = floorInk(p, floor, rough, marble, n);
       } else {
+        PRISMA_TIME(surface);
         auto v = world->sample(h);
         const auto &obj = scene.objects[world->object(h)];
         m = scene.palette[obj.ink];
