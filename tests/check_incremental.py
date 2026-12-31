@@ -8,6 +8,7 @@ import array
 import json
 import math
 import os
+import random
 import shutil
 import struct
 import subprocess
@@ -317,7 +318,7 @@ def check_key(bench):
     refused("engine", scene, cli=engine / "prisma")
     refused("short film", scene, film=kept[:-5], note="cut short")
     refused("no film", scene, film=b"")
-    refused("old version", scene, film=kept.replace(b"FILM 2", b"FILM 1", 1), note="version")
+    refused("old version", scene, film=kept.replace(b"FILM 3", b"FILM 2", 1), note="version")
     print("PASS key: camera, set, width, samples, recipe, engine and damaged films")
 
 
@@ -432,6 +433,154 @@ def check_smoke(bench):
     print("PASS smoke as a mover")
 
 
+def wire(x, material=RED):
+    return "wire", "wire", material, box((x, 0.02, -0.6), (x + 0.002, 3.5, -0.598))
+
+
+def check_thin(bench):
+    """A wire that few of a pixel's samples meet leaves no ghost and no gap."""
+    home, size = bench.folder / "thin", dict(width=144)
+
+    def shows(x):  # the same samples with the wire alone, glowing
+        return [sum(p) > 0 for p in linear(bench.render(write(home, "g", [wire(x, GLOW)]), **size)[1])]
+
+    old, new = shows(-0.8), shows(0.3)
+    for name, parts, seen in (("moved", [*ROOM, wire(0.3)], [a or b for a, b in zip(old, new)]),
+                              ("gone", ROOM, old)):
+        films = home / name
+        bench.render(write(home, "f0000", [*ROOM, wire(-0.8)]), films, **size)
+        scene = write(home, "f0000", parts)
+        report, out, mask, _ = bench.render(scene, films, **size)
+        full = linear(bench.render(scene, **size)[1])
+        wrong = sum(s and a != b for s, a, b in zip(seen, linear(out), full))
+        assert sum(seen) > 50 and not wrong, (name, wrong, sum(seen))
+        assert report["traced"] < 0.1 * 144 * 144, report
+        print(f"  wire {name}: {sum(seen)} pixels show it, all as in a full render")
+    print("PASS thin movers")
+
+
+def check_faint(bench):
+    """What a strong light hid when a box moved must not show once it is off."""
+    home, films, many = bench.folder / "faint", bench.folder / "faint/film", dict(spp=64)
+
+    def scene(lamp, glow, x):
+        crate = "crate", "crate", RED, box((x, 0, -0.9), (x + 0.5, 0.9, -0.4))
+        return write(home, "f0000", [*ROOM, crate, firefly(2.2, 0.5, mark=None)],
+                     lamp=(lamp, 12), glow=(glow, 0.3))
+
+    bench.render(scene(12, 0.3, -0.8), films, **many)
+    assert bench.render(scene(12, 0.3, -1.6), films, **many)[0]["changed"] == ["crate"]
+    night = scene(0, 120, -1.6)
+    report, out, mask, _ = bench.render(night, films, **many)
+    assert report["traced"] == 0, report
+    compare("strong light off, faint one up", out,
+            bench.render(night, home / "fresh", **many)[1], [0] * len(mask), patch=0.06)
+    # Brighter than a sample may be: dimmed, it is as bright as it should be.
+    films = home / "bright"
+    bench.render(write(home, "f0001", ROOM, lamp=(40, 40)), films, **many)
+    report, out, mask, _ = bench.render(write(home, "f0001", ROOM, lamp=(4, 40)), films, **many)
+    assert report["traced"] == 0, report
+    compare("bright lamp at a tenth", out,
+            bench.render(write(home, "plain", ROOM, lamp=(4, None)), **many)[1], mask)
+    # Lights keep their films when the file lists its materials in another order.
+    films, parts = home / "order", [*ROOM, firefly(mark=None)]
+    bench.render(write(home, "f0002", parts, lamp=(12, 12), glow=(6, 6)), films)
+    scene = write(home, "f0002", parts, lamp=(0, 12), glow=(6, 6))
+    want = linear(bench.render(scene, home / "order-fresh")[1])
+    path = scene.with_suffix(".gltf")
+    data = json.loads(path.read_text())
+    looks = data["materials"]
+    looks[LAMP], looks[GLOW] = looks[GLOW], looks[LAMP]
+    for mesh in data["meshes"]:
+        for part in mesh["primitives"]:
+            part["material"] = {LAMP: GLOW, GLOW: LAMP}.get(part["material"], part["material"])
+    path.write_text(json.dumps(data))
+    got = linear(bench.render(scene, films)[1])
+    a, b = (sum(map(sum, picture)) for picture in (got, want))
+    assert abs(a / b - 1) < 0.01, ("another lamp was turned off", a, b)
+    print("PASS faint and bright lights, lights in another order")
+
+
+def check_files(bench):
+    """Damaged films, a folder that cannot be written, killed and rival engines."""
+    home, films = bench.folder / "files", bench.folder / "files/film"
+    scene = write(home, "f0000", [*ROOM, crate()], lamp=(12, 12))
+    plain = bench.render(scene, films)[1].read_bytes()
+    film = films / "f0000.film"
+    good = film.read_bytes()
+    body = good.index(b"\n") + 1
+    for at in (body, (body + len(good)) // 2, len(good) - 12, len(good) - 1):
+        film.write_bytes(good[:at] + bytes([good[at] ^ 64]) + good[at + 1 :])
+        report, out, _, _ = bench.render(scene, films)
+        assert report["base"] is None and "damaged" in report["note"], (at, report)
+        assert out.read_bytes() == plain and film.read_bytes() == good, at
+    old, young = films / "f0009.film.1.part", films / "f0008.film.1.part"
+    old.write_bytes(b"x")
+    young.write_bytes(b"x")
+    os.utime(old, (1, 1))
+    bench.render(scene, films)
+    assert young.exists() and not old.exists() and film.exists()
+    if os.geteuid():
+        films.chmod(0o555)
+        try:
+            moved = write(home, "f0000", [*ROOM, crate(0)], lamp=(12, 12))
+            report, out, _, _ = bench.render(moved, films)
+        finally:
+            films.chmod(0o755)
+        assert not report["saved"] and "cannot write" in report["note"] and out.exists(), report
+        assert film.read_bytes() == good
+    photo = home / "photo.json"
+    photo.write_text(json.dumps(RECIPE))
+    runs = []
+    for k in range(5):
+        (home / str(k)).mkdir()
+        runs.append(subprocess.Popen(
+            [CLI, "render", scene, "--photo", photo, "--out", home / str(k) / "f.png", "--width",
+             "72", "--spp", "16", "--workers", "1", "--film", home / "race"],
+            stdout=subprocess.PIPE))
+    for run in runs:
+        assert json.loads(run.communicate(timeout=120)[0].splitlines()[-1])["ok"]
+    assert len({(home / str(k) / "f.png").read_bytes() for k in range(5)}) == 1
+    assert [p.name for p in (home / "race").iterdir()] == ["f.film"]
+    print("PASS films: damaged, left over, not writable, five engines at once")
+
+
+def check_random(bench, seeds=(3, 5)):
+    """Changes in random order, all on one film, against renders from nothing."""
+    size = 48
+    for seed in seeds:
+        r, home = random.Random(seed), bench.folder / f"random{seed}"
+        now = dict(crate=-0.8, wire=None, fly=None, lamp=1, glow=1, eye=0, first=False)
+        recipe, log = dict(ev=0, bounces=4), []
+        for step in range(8):
+            if step:
+                what = r.choice(["crate", "crate", "wire", "fly", "lamp", "glow", "first", "eye",
+                                 "ev", "bounces"])
+                spot = round(r.uniform(-1.5, 1.5), 2)
+                value = {"crate": spot, "wire": r.choice((None, spot)), "fly": r.choice((None, spot)),
+                         "lamp": r.choice((0, 0.05, 1, 3)), "glow": r.choice((0, 0.3, 1, 20)),
+                         "first": not now["first"], "eye": r.choice((0, 200)),
+                         "ev": r.choice((0, 1)), "bounces": r.choice((3, 4))}[what]
+                (recipe if what in recipe else now)[what] = value
+                log.append(f"{what}={value}")
+            movers = [crate(now["crate"])]
+            if now["wire"] is not None:
+                movers.append(wire(now["wire"]))
+            if now["fly"] is not None:
+                movers.append(firefly(now["fly"], 1.4, -1))
+            still = [*ROOM, firefly(2, 0.7, -0.8, mark=None)]
+            scene = write(home, "f0000", movers + still if now["first"] else still + movers,
+                          {**VIEW, "eye": [now["eye"], 1500, 2700]},
+                          lamp=(12 * now["lamp"], 12), glow=(6 * now["glow"], 6))
+            options = dict(width=size, spp=32, **recipe)
+            _, out, mask, _ = bench.render(scene, home / "film", **options)
+            fresh = bench.render(scene, home / f"fresh{step}", **options)[1]
+            # Listed in another order, equal triangles are summed in another order.
+            compare(f"seed {seed}, {' '.join(log[-1:]) or 'start'}", out, fresh, mask, patch=0.06,
+                    bias=0.01)
+    print("PASS random changes")
+
+
 def check_time(bench):
     home, films = bench.folder / "time", bench.folder / "time/film"
     size = dict(width=360, spp=32)
@@ -445,7 +594,7 @@ def check_time(bench):
 
 
 CASES = [check_reuse, check_hidden, check_key, check_camera_still, check_lights,
-         check_dimmers, check_smoke]
+         check_dimmers, check_smoke, check_thin, check_faint, check_files, check_random]
 
 if __name__ == "__main__":
     import sys

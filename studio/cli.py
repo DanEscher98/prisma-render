@@ -1,6 +1,7 @@
 """Prisma Studio. One-shot actions and a transactional JSON Lines editing session."""
 
 import argparse
+from contextlib import suppress
 from hashlib import sha256
 from statistics import median
 import json
@@ -461,6 +462,10 @@ class Session:
         lights = incremental.dimmers(self.model) if plain else {}
         key, movers = incremental.identity(ROOT, self.model, options, view, width, spp, lights)
         own = folder / (Path(out).stem + ".film")
+        for draft in folder.glob("*.film.*.part"):  # of engines that were killed
+            with suppress(OSError):
+                if time.time() - draft.stat().st_mtime > 3600:
+                    draft.unlink()
         base = incremental.choose(folder, own, key, movers)
         if lights:
             self.request(incremental.lights_command(self.model, lights))

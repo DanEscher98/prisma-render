@@ -279,6 +279,11 @@ struct PhotoSet {
     }
     return id;
   }
+  // Movers that a path met, and those that its camera ray met: seen as they are,
+  // also through others with holes, or through glass.
+  struct Met {
+    uint64_t any = 0, seen = 0;
+  };
   // Where light samples land: a surface or a point in the haze.
   template <bool Physical> struct OnSurface {
     V g;
@@ -421,21 +426,28 @@ struct PhotoSet {
     }
     return sum;
   }
+  // Whether the camera ray of a sample meets one of these movers.
+  bool sees(const Ray &ray, const Samples &sample, uint64_t movers) const {
+    uint64_t found = 0;
+    scene.trace(*world, ray, plane(ray), alphaSeed(photo::PathSamples{sample, 0}, 0), &found);
+    return found & movers;
+  }
   // `coverage`, when given, is set once from the primary ray: 1 for real
   // scene geometry, 0 for the floor/backdrop/sky. This is the alpha signal;
   // it never changes beauty, so it costs nothing when the caller omits it.
   // `parts`, when given, gains the share of the light that each dimmer gave.
   V trace(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen = nullptr,
-          float *coverage = nullptr, uint64_t *touched = nullptr, V *parts = nullptr) const {
+          float *coverage = nullptr, Met *met = nullptr, V *parts = nullptr) const {
     // Branch once per camera ray; the legacy instantiation has no per-hit
     // material option tests or extra path dimensions.
-    return physical ? tracePath<true>(ray, sample, vapor, seen, coverage, touched, parts)
-                    : tracePath<false>(ray, sample, vapor, seen, coverage, touched, parts);
+    return physical ? tracePath<true>(ray, sample, vapor, seen, coverage, met, parts)
+                    : tracePath<false>(ray, sample, vapor, seen, coverage, met, parts);
   }
   template <bool Physical>
   V tracePath(Ray ray, const Samples &sample, const Vapor &vapor, Features *seen,
-              float *coverage, uint64_t *touched, V *parts) const {
+              float *coverage, Met *met, V *parts) const {
     Ray primary = ray;
+    uint64_t *touched = met ? &met->any : nullptr;
     V result, weight(1);
     float prev = 0, first = 1e15f;
     Medium medium;
@@ -450,6 +462,8 @@ struct PhotoSet {
       // of no consequence.
       auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0),
                            blind && depth == bounces ? nullptr : touched);
+      if (met && prev == 0) // no surface has scattered the path yet
+        met->seen |= met->any;
       float t = min(h.t, ground);
       int light = emitter(ray, t, pdf);
       if (depth == 0) {

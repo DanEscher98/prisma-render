@@ -30,10 +30,12 @@ class Film {
   std::vector<float> hits;
   // Movers each pixel's paths met, and during a pilot how many of its samples
   // met one of `watch`. Empty unless this frame keeps or reuses a film.
-  std::vector<uint64_t> touch;
+  std::vector<uint64_t> touch, front; // front: by its camera rays alone
   std::vector<V> head; // sums of the first few samples, kept to compare with
   std::vector<uint16_t> met;
+  std::vector<unsigned char> shown; // in a pilot: a camera ray met one of `watch`
   std::vector<V> parts; // of `sum`, the share of each dimmer, pixel by pixel
+  std::vector<float> hint;  // luminance of `parts` when `head` was taken
   std::vector<float> spreads; // `moment` of each share, and then of the rest
   uint64_t watch = 0;
 
@@ -54,7 +56,7 @@ class Film {
           const Samples s = set.samples({pixel, j}, x, y, spp);
           auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s);
           float covered;
-          uint64_t movers = 0;
+          PhotoSet::Met movers;
           V shares[Scene::maxDimmers];
           V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i],
                            hits.empty() ? nullptr : &covered, touch.empty() ? nullptr : &movers,
@@ -80,9 +82,11 @@ class Film {
           if (!hits.empty())
             hits[i] += covered;
           if (!touch.empty())
-            touch[i] |= movers;
-          if (movers & watch)
+            touch[i] |= movers.any, front[i] |= movers.seen;
+          if (movers.any & watch)
             ++met[i];
+          if (movers.seen & watch)
+            shown[i] = 1;
         }
         sum[i] = total;
       }
@@ -184,22 +188,68 @@ class Film {
           mark[size_t(y) * width + area.from + x] = 1;
       }
   }
+  // Four samples can miss a wire or the rim of a sleeve. Where one was seen
+  // close by, look with the camera rays of all the samples still to come.
+  void probe(int workers, const PhotoSet &set, const Lens &lens, const KeptFilm &area, int pilot,
+             uint64_t fresh, std::vector<unsigned char> &mark) const {
+    constexpr int reach = 8;
+    std::vector<unsigned char> beside(shown.size()), near(shown.size());
+    auto widen = [&](const auto &from, auto &to, int across, int down) {
+      prisma::detail::parallelRows(width, workers, [&](int y) {
+        for (int x = area.from; x < area.from + area.columns; ++x)
+          for (int k = -reach; k <= reach && !to[size_t(y) * width + x]; ++k) {
+            const int u = x + k * across, v = y + k * down;
+            if (u >= 0 && u < width && v >= 0 && v < width)
+              to[size_t(y) * width + x] = from[size_t(v) * width + u];
+          }
+      });
+    };
+    widen(shown, beside, 1, 0);
+    widen(beside, near, 0, 1);
+    prisma::detail::parallelRows(width, workers, [&](int y) {
+      for (int x = area.from; x < area.from + area.columns; ++x) {
+        const size_t i = size_t(y) * width + x;
+        if (!near[i] || mark[i])
+          continue;
+        const uint32_t pixel = hash32(uint32_t(i));
+        for (int j = shown[i] ? 0 : pilot; j < spp && !mark[i]; ++j) {
+          const Samples s = set.samples({pixel, j}, x, y, spp);
+          mark[i] = shown[i] ||
+                    set.sees(lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s), s, fresh);
+        }
+      }
+    });
+  }
   // The other rule, for a tolerance: the pilot has the seeds of the samples it
   // repeats, so `sum` and the base's head differ only by what changed. Mark the
-  // pixels where they do, and those around which the change adds up.
+  // pixels where they do, and those around which the change adds up. Every
+  // dimmer is judged against its own light, so the rest of the picture may be
+  // turned down later without showing what was let pass.
   void change(const PhotoSet &set, const KeptFilm &base, std::vector<unsigned char> &mark) const {
+    const int lights = base.lights;
+    const auto whole = [](V v) { return photo::luma({abs(v.x), abs(v.y), abs(v.z)}); };
+    judge(set, base, mark, [&](size_t i, size_t k) {
+      return std::pair{whole(sum[i] - base.head[k]), max(photo::luma(sum[i]), photo::luma(base.head[k]))};
+    });
+    for (int part = 0; part < lights; ++part)
+      judge(set, base, mark, [&](size_t i, size_t k) {
+        const float now = hint[i * lights + part], then = base.hint[k * lights + part];
+        return std::pair{abs(now - then), max(now, then)};
+      });
+  }
+  template <class Read>
+  void judge(const PhotoSet &set, const KeptFilm &base, std::vector<unsigned char> &mark,
+             Read read) const {
     const int grow = set.reuseGrow, columns = base.columns, side = columns + 1;
     std::vector<double> moved(size_t(side) * (width + 1)), light(moved.size());
     size_t k = 0;
     for (int y = 0; y < width; ++y)
       for (int x = 0; x < columns; ++x, ++k) {
-        const V now = sum[size_t(y) * width + base.from + x], d = now - base.head[k];
+        const auto [size, bright] = read(size_t(y) * width + base.from + x, k);
         const size_t i = size_t(y + 1) * side + x + 1;
-        const float size = photo::luma({abs(d.x), abs(d.y), abs(d.z)});
-        mark[size_t(y) * width + base.from + x] = size > 0;
+        mark[size_t(y) * width + base.from + x] |= size > 0;
         moved[i] = moved[i - 1] + moved[i - side] - moved[i - side - 1] + size;
-        light[i] = light[i - 1] + light[i - side] - light[i - side - 1] +
-                   max(photo::luma(now), photo::luma(base.head[k]));
+        light[i] = light[i - 1] + light[i - side] - light[i - side - 1] + bright;
       }
     for (int y = 0; y < width; ++y)
       for (int x = 0; x < columns; ++x) {
@@ -236,6 +286,7 @@ class Film {
     KeptFilm area = outline(reuse, set), base;
     const auto everywhere = [](int) { return true; };
     touch.assign(sum.size(), 0);
+    front.assign(sum.size(), 0);
     if (!reuse.base.empty())
       try {
         base.read(reuse.base, area);
@@ -246,7 +297,7 @@ class Film {
     std::vector<unsigned char> mark(sum.size(), !reuse.accepted);
     if (!reuse.accepted) {
       expose(0, area.pilot, 1, workers, set, lens, vapor, everywhere);
-      head = sum;
+      begin();
       expose(area.pilot, spp, 1, workers, set, lens, vapor, everywhere);
       area.tolerance = 0;
     } else {
@@ -279,23 +330,27 @@ class Film {
       if (fresh || (old && loose)) {
         reuse.pilot = base.pilot;
         met.assign(sum.size(), 0);
+        shown.assign(sum.size(), 0);
         watch = fresh;
         expose(0, reuse.pilot, 1, workers, set, lens, vapor, everywhere);
         watch = 0;
-        head = sum;
+        begin();
         if (loose) {
           change(set, base, mark);
           area.tolerance = max(base.tolerance, set.reuseTolerance);
         } else
           spread(set, area, reuse.pilot, mark);
-      } else
+        if (fresh)
+          probe(workers, set, lens, area, reuse.pilot, fresh, mark);
+      } else {
         head.resize(sum.size());
+        hint.resize(parts.size());
+      }
       size_t k = 0;
       for (int y = 0; y < width; ++y)
         for (int x = area.from; x < area.from + area.columns; ++x, ++k) {
           const size_t i = size_t(y) * width + x;
-          if (!loose)
-            mark[i] |= (base.touch[k] & old) != 0;
+          mark[i] |= ((loose ? base.front[k] : base.touch[k]) & old) != 0;
           if (mark[i])
             continue;
           sum[i] = base.sum[k];
@@ -305,22 +360,26 @@ class Film {
           if (base.lights)
             std::copy_n(base.spreads.begin() + k * (base.lights + 1), base.lights + 1,
                         spreads.begin() + i * (base.lights + 1));
+          std::copy_n(base.hint.begin() + k * base.lights, base.lights,
+                      hint.begin() + i * base.lights);
           moment[i] = base.moment[k];
           taken[i] = spp;
           if (!features.empty())
             features[i] = base.features[k];
           if (!hits.empty())
             hits[i] = base.hits[k];
-          touch[i] = 0;
+          touch[i] = front[i] = 0;
           for (uint64_t bits = base.touch[k]; bits; bits &= bits - 1)
             touch[i] |= renamed[std::countr_zero(bits)];
+          for (uint64_t bits = base.front[k]; bits; bits &= bits - 1)
+            front[i] |= renamed[std::countr_zero(bits)];
         }
       const auto marked = [&](int i) { return mark[i] != 0; };
       if (!reuse.pilot) {
         expose(0, base.pilot, 1, workers, set, lens, vapor, marked);
         for (size_t i = 0; i < head.size(); ++i)
           if (mark[i])
-            head[i] = sum[i];
+            begin(i);
       }
       expose(base.pilot, spp, 1, workers, set, lens, vapor, marked);
     }
@@ -328,6 +387,19 @@ class Film {
     if (!reuse.save.empty() && !(reuse.accepted && reuse.changed.empty() &&
                                  reuse.save == reuse.base))
       keep(reuse, std::move(area));
+  }
+  // Keep what the first samples gave, of one pixel or of all.
+  void begin(size_t i) {
+    head[i] = sum[i];
+    const size_t lights = parts.size() / sum.size();
+    for (size_t k = i * lights; k < (i + 1) * lights; ++k)
+      hint[k] = photo::luma(parts[k]);
+  }
+  void begin() {
+    head.resize(sum.size());
+    hint.resize(parts.size());
+    for (size_t i = 0; i < sum.size(); ++i)
+      begin(i);
   }
   void keep(Reuse &reuse, KeptFilm film) const {
     auto pick = [&](const auto &from, auto &to, size_t each = 1) {
@@ -343,10 +415,12 @@ class Film {
     pick(head, film.head);
     pick(moment, film.moment);
     pick(touch, film.touch);
+    pick(front, film.front);
     pick(features, film.features);
     pick(hits, film.hits);
     pick(parts, film.parts, film.lights);
     pick(spreads, film.spreads, film.lights + 1);
+    pick(hint, film.hint, film.lights);
     // A film only saves time later. Failing to keep it must not lose the frame.
     try {
       film.write(reuse.save);

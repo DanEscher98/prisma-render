@@ -40,7 +40,11 @@ with movers. Without `--film` the mark does nothing.
   light samples even when faint, so mark only what may change.
 - A colour the reference lacks (a 0) cannot be brought back: such a light is
   traced as it is. So is every light with `noise` or vapor.
-- Each costs 16 bytes a pixel in the film, and 4 more once.
+- Each costs 20 bytes a pixel in the film, and 4 more once.
+- Only a film's picture may be compared with another film's: the lamps are
+  sampled apart, so its noise is not that of a render without `--film`. A lamp
+  brighter than 10 is also slightly brighter with a film (at 40, 2% more light),
+  because its samples are not clipped.
 - `ev`, `tonemap`, `glare` and the denoiser act on finished sums too: a film
   serves any value of them. The report lists the gains as `dimmed`.
 
@@ -51,7 +55,9 @@ and the window 140 times brighter, 9.3 and 8.0. A large hall with its lamps halv
 
 ## What is reused
 
-- The film is `DIR/<name of --out>.film`, about 60 bytes for each pixel traced.
+- The film is `DIR/<name of --out>.film`, about 70 bytes for each pixel traced. It ends
+  with a checksum: a damaged film is refused, and drafts that a killed engine
+  left are removed after an hour.
 - A film serves any frame with the same camera, width, samples, recipe, engine
   and set, all compared by content. With a camera that stands still, one frame
   is therefore the base of the next.
@@ -66,7 +72,11 @@ base was refused. `--film-mask OUT.png` draws the traced pixels in white.
 
 Without `--film` nothing changes. With it, a traced pixel is that of a full
 render, bit for bit. Whether a pixel is traced is decided by a pilot: the first
-samples of the new scene, compared with the same samples of the old one.
+samples of the new scene, compared with the same samples of the old one. Each
+lamp's light is compared apart, so what a strong lamp hides does not appear when
+it is turned off. Around a mover that the pilot saw, the camera rays of all the
+samples are looked at, so wires, threads and rims leave no ghost. A thin mover
+that no pilot sample meets within 8 pixels can still be missed.
 
 | Photo setting | Meaning |
 | --- | --- |
@@ -94,4 +104,6 @@ In the first case the light left over in 8 x 8 pixel patches was under 1% for 95
 of them. Two full renders with different seeds differed by 29% there. Light that
 moves reaches most of what the camera sees, so expect little from it.
 
-`make check-incremental` checks all of this on a small hall it writes itself.
+`make check-incremental` checks all of this on a small hall it writes itself,
+with thin and faint movers, damaged films, engines side by side and random
+changes. Name a case to run it alone: `python3 tests/check_incremental.py thin`.

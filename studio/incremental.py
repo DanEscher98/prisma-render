@@ -20,6 +20,7 @@ SIZES = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 MAPS = ("color", "roughness", "normal", "height")
 
 
+BRIGHT = 10  # the worker clips samples here, so a brighter light is traced turned down
 LIGHTS = 8  # dimmers a worker takes; further ones are part of the set
 # Recipe options that act on finished sums. A film serves any value of them.
 DEVELOP = {"ev", "tonemap", "glare", "denoise", "detail", "oidn"}
@@ -85,6 +86,8 @@ def dimmers(model):
             continue
         if any(now > 0 and not top for now, top in zip(look.emission, full)):
             continue
+        scale = min(1, BRIGHT / max(full))
+        full = [x * scale for x in full]
         found[name] = full, [now / top if top else 1 for now, top in zip(look.emission, full)]
     return found
 
@@ -133,7 +136,7 @@ def identity(root, model, options, view, width, spp, lights=()):
             parts = [list(model.materials[name])]
             if imported and name in imported.looks and name not in own:
                 look = imported.looks[name]
-                parts += ["dimmer", *lights[name][0]] if name in lights else look.emission
+                parts += ["dimmer", list(lights).index(name), *lights[name][0]] if name in lights else look.emission
                 parts += [look.alpha, look.cutoff, look.opacity, look.bump]
                 # By content: an image's number depends on what else the file has.
                 parts += [entry and (pictures[entry[0]], *entry[1:]) for entry in look.maps]
@@ -162,7 +165,7 @@ def identity(root, model, options, view, width, spp, lights=()):
         recipe["hdri"] = contents.of(recipe["hdri"])
     key = digest(
         engine(root), view, width, spp, json.dumps(recipe, sort_keys=True),
-        imported.lamps if imported else [], groups.pop(None),
+        imported.lamps if imported else [], groups.pop(None), [full for full, _ in lights.values()] if lights else [],
     )
     ids = numbers(imported.movers if imported else [])
     movers = [(ids[name], name, digest(parts)) for name, parts in groups.items()]
