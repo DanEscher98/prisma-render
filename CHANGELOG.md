@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `make setup` (Python 3.11 in `.venv`), a `Dockerfile`, `make quick` and the use of
+  `ccache` when it is installed. See [setup](docs/setup.md).
 - Add [kept films](docs/incremental.md): `--film DIR` traces only the pixels that a
   changed part of an imported scene reaches, and changes the strength or colour of
   marked lamps without tracing. CPU only; without it the output is unchanged.

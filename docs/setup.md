@@ -23,6 +23,34 @@ dependencies. The benchmarks are separate from both.
 The Linux reference run used GCC 15.2, Node.js 24.20, pnpm 11.25 and Python 3.12.
 The macOS and Windows instructions are setup guidance, not claims of native test coverage.
 
+## One environment for everyone
+
+`make setup` (needs [uv](https://docs.astral.sh/uv/)) puts Python 3.11 and the CSG
+packages in `.venv`. `make` and `./prisma` then use it; the system's `python3` stays
+as it is. Code must still run on Python 3.9.
+
+The [container](../Dockerfile) has the same Python, g++ 11 and a compiler cache:
+
+```sh
+docker build -t prisma .
+docker run --rm --user $(id -u):$(id -g) -v "$PWD:/prisma" -v prisma-ccache:/ccache prisma make -j4 check-studio
+```
+
+Do not share one `build/` between the container and the host. Node.js, for the
+viewer and WebGPU, is not in it.
+
+## Compile less
+
+Each program is one source file that includes the headers it needs, so a change in
+a header compiles every program that uses it. The engine takes about 40 s on one
+core, nearly all of it optimization.
+
+- Install `ccache`: `make` uses it by itself. Code that was compiled before, on
+  another branch or in another worktree, takes under a second. A real change
+  to the engine still takes the 40 s.
+- `make quick` only checks that the engine compiles: 7 s.
+- `make -j4` builds several programs at once.
+
 ## Linux
 
 On recent Ubuntu or Debian releases:

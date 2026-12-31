@@ -1,3 +1,20 @@
+# `make setup` puts Python 3.11 and the optional packages in .venv, for this
+# folder only. Everything below, and ./prisma, prefers it to the system's python3.
+export PATH := $(CURDIR)/.venv/bin:$(PATH)
+# With ccache installed, code that was compiled before is not compiled again,
+# also after a change of branch or in another worktree.
+ifneq ($(shell command -v ccache),)
+CXX := tools/cxx $(CXX)
+endif
+
+.PHONY: setup quick
+setup:
+	uv venv --allow-existing --python 3.11 .venv
+	uv pip install --python .venv/bin/python -r studio/requirements-csg.txt
+# Does the engine still compile? No program comes out, in a sixth of the time.
+quick:
+	$(CXX) $(CXXFLAGS) -Iinclude -fsyntax-only studio/main.cpp
+
 # Build for the CPU that will render: the eight-wide BVH uses AVX2 when it can and
 # SSE2 or NEON pairs otherwise. Use `make ARCH=` for a portable binary.
 ARCH ?= $(shell $(CXX) -march=native -x c++ -E /dev/null >/dev/null 2>&1 && echo -march=native)

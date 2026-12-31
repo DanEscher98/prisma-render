@@ -32,6 +32,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 - Animation: `make check-animation` checks the Photoreal shutter and `./prisma animate`. For a hardware-specific pilot use `./prisma calibrate-take`, then `animate --device auto --auto-profile FILE`. See `docs/animation.md` for a runnable sequence.
 - Knot: `make check-knot` for CPU. Optional WebGPU for Knot and Atelier in `examples/compute/`: follow `docs/compute.md` to build the exporter and run `python3 tests/check_gpu.py`. Do not report software adapter timings as hardware speed.
 - For optics and CLI edits, run `make check-atelier`. Use `python3 benchmarks/atelier/report.py` to read the archive, not to time a new render.
+- Environment: `make setup` for Python 3.11 in `.venv`, or the `Dockerfile`. While editing C++, `make quick` checks the engine in 7 s; `make` uses `ccache` when it is installed. See [setup](docs/setup.md#compile-less).
 - On the MDX fleet host, builds, typechecks, lint and tests run through `test-remote run <slug> -- <command>`, never as bare commands.
 - Size tests to the change (`~/.openclaw/workspace/docs/fast-tests-playbook.md` §0): add a test only for a real risk, open only the screens the change touches, and keep browser suites in CI selected by impact with a nightly full sweep.
 

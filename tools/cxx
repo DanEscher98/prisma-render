@@ -1,0 +1,20 @@
+#!/bin/sh
+# tools/cxx COMPILER ARGS...: the same compile through ccache.
+# Our rules compile and link in one step, which ccache does not store. Do the
+# two apart: the compile is looked up, the link takes a moment.
+real=$1; shift
+src= out= next=
+for a; do
+  [ -z "$next" ] || { out=$a; next=; continue; }
+  case $a in -o) next=1 ;; -c | -E | -fsyntax-only | -fprofile-*) exec "$real" "$@" ;; *.cpp) [ -z "$src" ] || exec "$real" "$@"; src=$a ;; *.o | *.a) exec "$real" "$@" ;; esac
+done
+[ -n "$src" ] && [ -n "$out" ] || exec "$real" "$@"
+obj=$out.$$.o
+trap 'rm -f "$obj"' EXIT
+n=$#; skip=
+while [ $n -gt 0 ]; do # everything but the source, the output and the libraries
+  a=$1; shift; n=$((n - 1))
+  if [ -n "$skip" ]; then skip=; continue; fi
+  case $a in -o) skip=1 ;; "$src") ;; -l*) libs="$libs $a" ;; *) set -- "$@" "$a" ;; esac
+done
+ccache "$real" "$@" -c "$src" -o "$obj" && "$real" "$@" "$obj" -o "$out" $libs

@@ -1,2 +1,4 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/studio/cli.py" "$@"
+here=$(dirname "$0")
+[ ! -x "$here/.venv/bin/python3" ] || exec "$here/.venv/bin/python3" "$here/studio/cli.py" "$@"
+exec python3 "$here/studio/cli.py" "$@"
