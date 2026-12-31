@@ -2,6 +2,7 @@
 #include "atmosphere.hpp"
 #include "light.hpp"
 #include "look.hpp"
+#include "smoke.hpp"
 #include "textures.hpp"
 #include <optional>
 
@@ -32,6 +33,7 @@ struct PhotoSet {
   std::vector<Softbox> boxes;
   std::optional<Sky> sun;
   Haze haze;
+  Smoke smoke; // from $PRISMA_SMOKE, empty otherwise
   Glowing glowing;
   bool extras = false; // any light beyond the boxes and the panorama
 
@@ -110,6 +112,7 @@ struct PhotoSet {
       boxes.emplace_back(V(-4, 6, 3), V(0, 1, 0), V(6, 5.7f, 5.4f), 5, 5, 1, 1, 0);
     physical = energy || metalEdge > 0 || glassRough > 0 || dispersion > 0;
     r.endOptions();
+    smoke.load();
     if (std::any_of(textures.begin(), textures.end(), [](auto &t) { return t.height; }))
       displace();
   }
@@ -311,6 +314,8 @@ struct PhotoSet {
       V light = panel ? *panel : sky(d, dummy);
       if (haze)
         light *= haze.transmit({o, d}, t);
+      if (smoke)
+        light *= smoke.transmit({o, d}, t, at(5));
       sum += light * f.value * (photo::powerWeight(pdf, f.pdf) / pdf);
     };
     if (!boxes.empty()) {
@@ -452,6 +457,19 @@ struct PhotoSet {
           }
           continue;
         }
+      }
+      if (smoke) {
+        float through;
+        const float jitter = u01(hash32(hash32(s.pixel) + 0x9e3779b9u * uint32_t(s.row * 33 + s.depth)));
+        const V got = smoke.march(ray, t, jitter, through);
+        result += weight * got;
+        if (seen && through < .5f) { // the denoiser's guide: mostly smoke, so keep its surface out of it
+          seen->albedo += V(1);
+          seen = nullptr;
+        }
+        weight = weight * through;
+        if (through <= 0)
+          break;
       }
       if (light >= 0 || t >= 1e14f) {
         V L = light >= 0 ? boxes[light].rgb : sky(ray.d, pdf);
