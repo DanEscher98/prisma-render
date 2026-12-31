@@ -20,7 +20,6 @@ SIZES = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 MAPS = ("color", "roughness", "normal", "height")
 
 
-BRIGHT = 10  # the worker clips samples here, so a brighter light is traced turned down
 LIGHTS = 8  # dimmers a worker takes; further ones are part of the set
 # Recipe options that act on finished sums. A film serves any value of them.
 DEVELOP = {"ev", "tonemap", "glare", "denoise", "detail", "oidn"}
@@ -71,12 +70,13 @@ def numbers(movers):
     return {name: 1 + i % IDS for i, name in enumerate(names)}
 
 
-def dimmers(model):
+def dimmers(model, clip=10):
     """{material: (emission to trace with, gain)} of the lights that may change.
 
     A light is traced at its reference and gets its strength afterwards, so that
     neither its strength nor its colour is an input of the film. A colour that
     the reference lacks cannot be brought back: such a light belongs to the set.
+    The worker clips samples at `clip`: a brighter light is traced turned down.
     """
     found = {}
     for name, look in model.imported.looks.items() if model.imported else ():
@@ -86,7 +86,7 @@ def dimmers(model):
             continue
         if any(now > 0 and not top for now, top in zip(look.emission, full)):
             continue
-        scale = min(1, BRIGHT / max(full))
+        scale = min(1, clip / max(full))
         full = [x * scale for x in full]
         found[name] = full, [now / top if top else 1 for now, top in zip(look.emission, full)]
     return found
@@ -121,7 +121,7 @@ def shape_hash(text, contents):
     return digest(parts)
 
 
-def identity(root, model, options, view, width, spp, lights=()):
+def identity(root, model, options, view, width, height, spp, lights=()):
     """(key, [(id, name, hash)]) of a render, with `view` its camera and vapor."""
     contents, imported = Contents(), model.imported
     maps = options.get("textures", {})
@@ -164,7 +164,7 @@ def identity(root, model, options, view, width, spp, lights=()):
     if "hdri" in recipe:
         recipe["hdri"] = contents.of(recipe["hdri"])
     key = digest(
-        engine(root), view, width, spp, json.dumps(recipe, sort_keys=True),
+        engine(root), view, width, height, spp, json.dumps(recipe, sort_keys=True),
         imported.lamps if imported else [], groups.pop(None), [full for full, _ in lights.values()] if lights else [],
     )
     ids = numbers(imported.movers if imported else [])
@@ -182,7 +182,7 @@ def header(path):
             words = stream.readline(1 << 24).decode("ascii").split()
         if words[0] != "PRISMA-FILM":
             return None
-        listed = words[14:]
+        listed = words[15:]
         return words[2], dict(zip(listed[1::3], listed[2::3]))
     except (OSError, ValueError, IndexError):
         return None

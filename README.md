@@ -36,7 +36,9 @@ installing Blender, running a browser or opening a 3D editor.
 - **Preview before the final render.** Use **Fast** to check framing and placement.
   Switch to **[Photoreal](docs/photoreal.md)** for soft shadows, reflections
   and depth of field on the same geometry.
-
+- **Use a GPU when it helps.** CPU is the default. Run `./prisma devices` to
+  check for [optional WebGPU](docs/compute.md#studio-photoreal-on-webgpu).
+  [Measure both devices](docs/compute.md#choose-by-measurement) before choosing a profile.
 - **Bring a scene from Blender.** Export a GLB and run
   `./prisma render room.glb --out out/room.png`. Textures, instances, lights
   and camera come along. Add a [sun, sky and haze](docs/import.md).
@@ -65,7 +67,10 @@ run commands, and describe what you want:
 
 [Create a product from scratch](docs/create-a-product.md) takes the agent from
 the request to a first model, four check views, lighting and the final files.
-It works as a manual for people too.
+It works as a manual for people too. Starting with one to three clean
+silhouettes? [Build an editable kit](docs/agent-creation.md#turn-references-into-an-editable-kit)
+with `./prisma product front.png --out out/kit`: it includes a GLB, a
+native scene, lighting, a camera move, a still and a fit report.
 
 For an editable starting point, run this from the repository root:
 
@@ -83,10 +88,32 @@ subtractive brushes, articulated figures, cloth, and small liquid simulations.
 The [eight CPU studies](benchmarks/create/README.md) run without Blender,
 Three.js or a GPU. A silhouette is a starting point, not a recovered 3D scan.
 
+To edit a [bottle from one front photo](docs/studio-editor.md#from-a-bottle-photo-to-three-editable-parts),
+run `python3 editor/server.py` and choose **Fit bottle from photo**. Set the
+height, check the estimated cap and liquid line, then use **−20%** to
+shorten the cap without lifting its base.
+
 Want to edit a study visually? Run `python3 editor/server.py --scene study:dress`
 and open [Studio in CPU mode](http://127.0.0.1:8765/?device=cpu). Choose a
 scene, scrub the timeline and export an editable JSON or GLB.
 See the [editor guide](docs/studio-editor.md) for what each export preserves.
+
+### Edit the cap, not the whole image
+
+For an upright transparent bottle on a plain background with a visible
+fill line and distinct cap, give Prisma a single PNG:
+
+```sh
+make build/studio
+./prisma product front.png --bottle --height 150 --width 640 --image-height 360 --spp 32 --out out/bottle
+```
+
+Open `before-45.png` and `after-45.png` in the kit. The cap gets shorter
+without leaving its seat. Inspect `report.json` for scale, fit and
+assumptions. The shell, fill and cap are separate in `scene.json`. See
+[part templates and compact edits](docs/parts-and-sessions.md) to change
+the liquid level or undo a revision. A single view cannot determine
+hidden dimensions or the real index of refraction.
 
 ## Choose CPU or GPU
 
@@ -102,10 +129,21 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 ```
 
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
-In the editor, use the selector beside **Render Photoreal**. Check the
-actual device in the result. Auto uses a workload threshold, not a speed
-guarantee. [Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
+In the [editor](docs/studio-editor.md), choose **Full HD** to compose a
+1920 × 1080 shot. Choose the device, click **Render Photoreal**, then
+**Save PNG**. Check the actual device in the result. Without a profile, Auto uses a workload
+threshold, not a speed guarantee. To compare CPU and GPU on the target
+machine, use [`calibrate` for stills](docs/compute.md#choose-by-measurement)
+or [`calibrate-take` for animation](docs/compute.md#shutter-integration).
+
+[Supported settings](docs/compute.md#studio-photoreal-on-webgpu)
 · [Benchmark your machine](benchmarks/device/README.md)
+
+Use `--width 1920 --height 1080` on `render` and `animate` for a 16:9
+camera with square pixels. For animation, compare
+[optional GPU-resident filtering](docs/compute.md#resident-film) against
+your usual settings. The [evidence and reproduction guide](benchmarks/next/README.md)
+separates the tests on real GPUs from CPU controls and model assumptions.
 
 ## Render Espresso V2
 
@@ -219,6 +257,12 @@ of coffee and the bubbles are modeled surfaces.
 
 ## CPU benchmarks
 
+**[Eight matched scenes](benchmarks/advance/README.md#matched-cpu-rendering-not-a-comparison-of-final-artwork).**
+On a four-thread CPU at 512 × 512 and 32 spp, Prisma had a lower median
+time through EXR writing in seven of eight neutral-material controls.
+Cycles finished first in the forest. They share geometry, camera and light,
+not a shading implementation. Check both image errors and timings.
+
 **Espresso V2 vs. Blender Cycles · 1024 × 1024.** Both engines used the
 Italian Morning model and camera with two area lights instead of the gallery
 lighting. Times cover rendering through EXR output, not setup or modeling.
@@ -270,7 +314,24 @@ OBJ files matched byte for byte. [Tests and troubleshooting](docs/testing.md)
   to run `make demo` or open the [interactive viewer](docs/viewer.md).
 - **[Experimental WebGPU](docs/compute.md)** supports Knot, Atelier and Studio.
   [Compare the browser output with CPU references](docs/compute.md#render-in-a-browser).
-  Studio supports Fast and compatible Photoreal stills through the Node.js binding.
+  Studio supports Fast stills plus Photoreal stills and animations, including
+  supported imported models, through the Node.js binding.
+
+## Put the renderer to work
+
+[Reproduce the studies](benchmarks/advance/README.md): animate a field of
+metallic peaks, follow wind-blown seeds or time a five-million-triangle
+forest. Try [light transport](docs/photoreal.md#opt-in-transport),
+[resumable or temporal rendering](docs/animation.md#repeatable-takes)
+and [three-view fitting](docs/agent-creation.md#select-a-shape).
+These are explicit controls. A recipe with no device selection still runs
+on CPU. In a [paired test on one Xeon and NVIDIA T4](benchmarks/advance/README.md#nvidia-t4-on-vulkan),
+the 512² field rendered in 20.16 s on two virtual CPU cores and 2.32 s on
+WebGPU. This used a portable x86-64 CPU build (`ARCH=`, SSE2), not
+`-march=native`. In a [separate session with an AVX2 CPU build](benchmarks/advance/README.md#repeat-on-a-second-t4-allocation),
+the same field took 20.80 s on CPU and 2.39 s on the T4.
+The CPU won the small bubble and six-frame clock tests. Images
+passed the stated RGB tolerances, not a bit-exact equivalence test.
 
 ## Research scenes
 

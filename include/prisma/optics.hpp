@@ -2,11 +2,11 @@
 #include "mesh.hpp"
 
 namespace prisma {
-// Square perspective film. Aperture is a radius in scene units. The plane
+// Perspective film with a vertical field of view. Aperture is a radius in scene units. The plane
 // through target, perpendicular to the optical axis, stays in focus.
 class Lens {
   V eye, forward, right, up;
-  float radius, halfSpan;
+  float radius, halfSpan, aspect = 1;
 
 public:
   Lens(V origin, V target, float fovDegrees, float aperture = 0, V vertical = {0, 1, 0})
@@ -19,13 +19,31 @@ public:
     up = unit(cross(right, forward));
     halfSpan = distance * tanf(rad(fovDegrees) * .5f);
   }
+  // Changing the film gate must not stretch the aperture or the focus plane.
+  Lens framed(int width, int height) const {
+    if (width < 1 || height < 1)
+      throw std::invalid_argument("invalid film dimensions");
+    auto result = *this;
+    result.aspect = float(width) / height;
+    return result;
+  }
+  // Inverse pinhole mapping: film coordinates and signed optical depth.
+  V project(V p) const {
+    const V relative = p - eye;
+    const float distance = length(forward);
+    const float z = dot(relative, forward) / distance;
+    if (!(z > eps))
+      return {};
+    const float scale = .5f * distance / (halfSpan * z);
+    return {.5f + scale * dot(relative, right) / aspect, .5f - scale * dot(relative, up), z};
+  }
   Ray ray(float u, float v, const Samples &s) const {
     V offset;
     if (radius > 0) {
       float r = radius * sqrtf(s.at(2)), phi = tau * s.at(3);
       offset = (right * cosf(phi) + up * sinf(phi)) * r;
     }
-    V film = (right * (2 * u - 1) + up * (1 - 2 * v)) * halfSpan;
+    V film = (right * ((2 * u - 1) * aspect) + up * (1 - 2 * v)) * halfSpan;
     return {eye + offset, unit(forward + film - offset)};
   }
 };

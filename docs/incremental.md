@@ -43,7 +43,7 @@ with movers. Without `--film` the mark does nothing.
 - Each costs 20 bytes a pixel in the film, and 4 more once.
 - Only a film's picture may be compared with another film's: the lamps are
   sampled apart, so its noise is not that of a render without `--film`. A lamp
-  brighter than 10 is also slightly brighter with a film (at 40, 2% more light),
+  brighter than `sample_clamp` (10) is also slightly brighter with a film (at 40, 2% more light),
   because its samples are not clipped.
 - `ev`, `tonemap`, `glare` and the denoiser act on finished sums too: a film
   serves any value of them. The report lists the gains as `dimmed`.
@@ -62,7 +62,8 @@ and the window 140 times brighter, 9.3 and 8.0. A large hall with its lamps halv
   and set, all compared by content. With a camera that stands still, one frame
   is therefore the base of the next.
 - Any other film is ignored and the frame rendered whole. That is never an error.
-- `noise`, shutter slices and vapor always render whole, and keep no film.
+- `noise`, shutter slices, vapor and `caustics` always render whole, and keep no
+  film. Rectangular frames work like square ones.
 
 The JSON line reports it: `"film": {"base": "f0420", "changed": ["mime"],
 "traced": 28500, "reused": 101100, "pilot": 4, "saved": true}`. A `note` says why a

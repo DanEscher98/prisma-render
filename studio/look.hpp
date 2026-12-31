@@ -54,18 +54,18 @@ struct Look {
   // each computed at a coarser scale with a tent filter.
   void scatter(std::vector<V> &image, int w) const {
     struct Level {
-      int w;
+      int w, h;
       std::vector<V> pixels;
     };
     auto fetch = [](const Level &l, int x, int y) {
-      return l.pixels[size_t(std::clamp(y, 0, l.w - 1)) * l.w + std::clamp(x, 0, l.w - 1)];
+      return l.pixels[size_t(std::clamp(y, 0, l.h - 1)) * l.w + std::clamp(x, 0, l.w - 1)];
     };
-    std::vector<Level> levels{{w, image}};
-    while (levels.back().w > 8 && levels.size() < 8) {
+    std::vector<Level> levels{{w, int(image.size() / w), image}};
+    while (max(levels.back().w, levels.back().h) > 8 && levels.size() < 8) {
       const Level &fine = levels.back();
-      Level coarse{(fine.w + 1) / 2, {}};
+      Level coarse{(fine.w + 1) / 2, (fine.h + 1) / 2, {}};
       constexpr float k[] = {.125f, .375f, .375f, .125f};
-      for (int y = 0; y < coarse.w; ++y)
+      for (int y = 0; y < coarse.h; ++y)
         for (int x = 0; x < coarse.w; ++x) {
           V total;
           for (int v = 0; v < 4; ++v)
@@ -89,8 +89,8 @@ struct Look {
     Level halo = levels.back();
     int added = 1;
     for (int l = int(levels.size()) - 2; l >= 0; --l) {
-      Level finer{levels[l].w, {}};
-      for (int y = 0; y < finer.w; ++y)
+      Level finer{levels[l].w, levels[l].h, {}};
+      for (int y = 0; y < finer.h; ++y)
         for (int x = 0; x < finer.w; ++x)
           finer.pixels.push_back(up(halo, x, y) +
                                  (l ? levels[l].pixels[size_t(y) * finer.w + x] : V()));
@@ -100,22 +100,26 @@ struct Look {
     for (size_t i = 0; i < image.size(); ++i)
       image[i] = mix(image[i], halo.pixels[i] / float(added), glare);
   }
-  std::vector<char> develop(std::vector<V> image, int w) const {
+  std::vector<char> develop(std::vector<V> image, int w, int workers = 1) const {
+    if (w < 1 || image.empty() || image.size() % w)
+      throw std::invalid_argument("invalid display dimensions");
     if (glare > 0)
       scatter(image, w);
-    std::vector<char> data;
-    data.reserve(image.size() * 3);
-    for (V v : image) {
-      if (curve == Aces) {
+    std::vector<char> data(image.size() * 3);
+    detail::parallelRows(int(image.size() / w), w < 128 ? 1 : workers, [&](int row) {
+      for (int i = row * w; i < (row + 1) * w; ++i) {
+        V v = image[i];
+        if (curve == Aces) {
+          for (int k = 0; k < 3; k++)
+            data[i * 3 + k] = char(photo::film(v[k] * exposure));
+          continue;
+        }
+        v = vmax(v * exposure, 0);
+        v = curve == Neutral ? neutral(v) : agx(v, curve == Punchy);
         for (int k = 0; k < 3; k++)
-          data.push_back(char(photo::film(v[k] * exposure)));
-        continue;
+          data[i * 3 + k] = char(static_cast<unsigned char>(255 * sat(v[k]) + .5f));
       }
-      v = vmax(v * exposure, 0);
-      v = curve == Neutral ? neutral(v) : agx(v, curve == Punchy);
-      for (int k = 0; k < 3; k++)
-        data.push_back(char(static_cast<unsigned char>(255 * sat(v[k]) + .5f)));
-    }
+    });
     return data;
   }
 };

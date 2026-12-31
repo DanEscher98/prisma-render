@@ -2,8 +2,55 @@
 
 ## Unreleased
 
+- Add [kept films](docs/incremental.md): `--film DIR` traces only the pixels that a
+  changed part of an imported scene reaches, and changes the strength or colour of
+  marked lamps without tracing. CPU only; without it the output is unchanged.
 - 2026-12-23 · Add an `"alpha": true` Photoreal option: a straight alpha channel (PNG color type 6) built from primary-ray coverage, 1 for real scene geometry and 0 for the floor/backdrop/sky, sampled per spp so edges are antialiased rather than a binary cutout. Forces the CPU device, like the other engine extensions; off by default and byte-for-byte unchanged otherwise. Not available for linear EXR output or `preview`/WebGPU.
+- Add opt-in [product parts](docs/parts-and-sessions.md): fit a hollow
+  bottle, liquid and cap from one studio view, edit the height without
+  moving the seat, or supply a measured depth or side view for a carton.
+  Include container and visible-handle mug templates. Keep the generic
+  fit as the default. Expose local, revision-checked edits and undo over
+  JSON lines and MCP. Read a page of dimensions and finishes without
+  copying large arrays. Fit a front photo locally in the editor, optionally
+  mark the cap and liquid lines, adjust a piece, then undo or export.
+  Report manually supplied rows separately from detected edges. Keep
+  the liquid below the stopper and within the curved wall of the
+  exported mesh, even when the two parts use different polygon counts.
+- Add rectangular Studio cameras, stills, animation, calibration and
+  frame lanes. Support a per-pose adaptive shutter, primary-ray lighting
+  panel visibility, stage profiles, batched WebGPU submissions and an
+  optional [resident film](docs/compute.md#resident-film). Match the CPU
+  distance bound when the glass and floor meet. Offer opt-in
+  [vertex motion](docs/animation.md) for cloth, membranes
+  and magnetic surfaces. Keep CPU and
+  square dimensions as CLI defaults. Frame and download a native HD or
+  Full HD PNG in the [editor](docs/studio-editor.md).
+- Add a finite liquid inlet and mesh volume control, CPU grid transport,
+  a stylized emissive plume and a [procedural face](docs/portrait.md#sol-a-separate-procedural-control)
+  with a tracked blink. See [measured limits](benchmarks/next/README.md).
 
+- Extend Studio Photoreal to imported WebGPU scenes and multi-slice animation.
+  Add paged readback, hardware calibration for stills and sequences,
+  explicit CPU recovery, optional temporal filtering, resumable CPU takes
+  and independent frame lanes. Include explicitly configured OIDN
+  libraries in the CPU take and calibration keys.
+- Reduce rounding differences on thin geometry in the WebGPU shader.
+  Report optional per-card memory snapshots in `prisma devices` and record
+  [hardware and software checks](benchmarks/advance/README.md#device-checks).
+  A physical T4 passed the image limits on all five original 1080² frames;
+  use the same CPU build if you need byte identity.
+- Add opt-in dielectric transport, local haze, microdisplacement, refracted
+  light proposals and edge-aware adaptive sampling. Keep CPU as the default.
+- Add three-view fitting, opt-in studio contours and the `product` kit command,
+  interrupted-write recovery, editable dynamics, pressure and viscosity
+  controls, involute gears, LOD helpers, compressed
+  recipes and GLBs, and optional file-backed scene storage. Dense spheres
+  and tori now use their own rings above the editable profile limit.
+  [Reproduce the studies](benchmarks/advance/README.md).
+
+- 2026-12-28 · Convert quantized and unlit glTF files to GLB again. Unknown required
+  extensions and missing texture coordinates now give a warning instead of an error.
 - 2026-12-22 · `"smooth": true` now draws a curve through the points of a `lathe`
   instead of only blending its shading, and works on `sweep`. Sharp corners stay
   sharp. Redraw the Photoreal `wood` pattern with growth rings, fibres and pores,

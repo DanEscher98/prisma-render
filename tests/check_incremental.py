@@ -127,10 +127,10 @@ def linear(path):
     """
     data = path.read_bytes()
     at = data.index(b"screenWindowWidth\0float\0") + 24 + 4 + 4 + 1
-    w = struct.unpack_from("<i", data, data.index(b"dataWindow\0box2i\0") + 17 + 4 + 8)[0] + 1
-    at += 8 * w
+    w, h = (n + 1 for n in struct.unpack_from("<2i", data, data.index(b"dataWindow\0box2i\0") + 17 + 4 + 8))
+    at += 8 * h
     pixels = []
-    for _ in range(w):
+    for _ in range(h):
         row = array.array("f")
         row.frombytes(data[at + 8 : at + 8 + 12 * w])
         row = [x if x == x else 0.0 for x in row]
@@ -148,8 +148,8 @@ def grey(path):
             packed += data[at + 8 : at + 8 + n]
         at += n + 12
     raw = zlib.decompress(packed)
-    w = struct.unpack_from(">I", data, 16)[0]
-    return [raw[y * (3 * w + 1) + 1 + 3 * x] for y in range(w) for x in range(w)]
+    w, h = struct.unpack_from(">2I", data, 16)
+    return [raw[y * (3 * w + 1) + 1 + 3 * x] for y in range(h) for x in range(w)]
 
 
 class Bench:
@@ -157,7 +157,7 @@ class Bench:
         self.folder, self.n = Path(folder), 0
 
     def render(self, document, film=None, name=None, width=WIDTH, spp=SPP, cli=CLI, smoke=None,
-               kind="exr", **recipe):
+               kind="exr", height=None, **recipe):
         """(film report, picture path, mask, seconds)"""
         self.n += 1
         out = self.folder / f"out{self.n}" / f"{name or document.stem}.{kind}"
@@ -166,6 +166,8 @@ class Bench:
         photo.write_text(json.dumps({**RECIPE, **recipe}))
         args = [cli, "render", document, "--photo", photo, "--out", out, "--width", str(width),
                 "--spp", str(spp), "--workers", "2"]
+        if height:
+            args += ["--height", str(height)]
         if film:
             args += ["--film", film, "--film-mask", out.parent / "mask.png"]
         env = {k: v for k, v in os.environ.items() if k != "PRISMA_SMOKE"}
@@ -180,7 +182,7 @@ class Bench:
         return report, out, grey(out.parent / "mask.png") if film else None, seconds
 
 
-def compare(name, got, full, mask, patch=0.03, bias=0.004):
+def compare(name, got, full, mask, patch=0.03, bias=0.004, width=None):
     """Traced pixels are the full render's. Reused ones may miss only a trace.
 
     A later sample can find a mover the pilot did not, so single reused pixels
@@ -188,7 +190,7 @@ def compare(name, got, full, mask, patch=0.03, bias=0.004):
     bounds the mean of any 8 x 8 pixels and `bias` that of the whole picture.
     """
     got, full = linear(got), linear(full)
-    w = int(len(full) ** 0.5)
+    w = width or int(len(full) ** 0.5)
     differ, blocks = 0, {}
     for i, (a, b, traced) in enumerate(zip(got, full, mask)):
         block = blocks.setdefault((i % w // 8, i // w // 8), [0, 0])
@@ -318,7 +320,7 @@ def check_key(bench):
     refused("engine", scene, cli=engine / "prisma")
     refused("short film", scene, film=kept[:-5], note="cut short")
     refused("no film", scene, film=b"")
-    refused("old version", scene, film=kept.replace(b"FILM 3", b"FILM 2", 1), note="version")
+    refused("old version", scene, film=kept.replace(b"FILM 4", b"FILM 3", 1), note="version")
     print("PASS key: camera, set, width, samples, recipe, engine and damaged films")
 
 
@@ -545,6 +547,41 @@ def check_files(bench):
     print("PASS films: damaged, left over, not writable, five engines at once")
 
 
+def check_shape(bench):
+    """Rectangles, a sample limit of one's own, and light aimed by the whole scene."""
+    home = bench.folder / "shape"
+    for width, height in ((96, 54), (54, 96)):
+        films, size = home / f"{width}", dict(width=width, height=height)
+        bench.render(write(home, "f0000", [*ROOM, crate(), wire(0.5)], lamp=(12, 12)), films, **size)
+        scene = write(home, "f0000", [*ROOM, crate(-0.5), wire(0.2)], lamp=(12, 12))
+        report, out, mask, _ = bench.render(scene, films, **size)
+        assert report["changed"] == ["crate", "wire"] and report["reused"], report
+        assert report["traced"] + report["reused"] == len(mask) == width * height, report
+        compare(f"{width} x {height}", out, bench.render(scene, home / f"fresh{width}", **size)[1],
+                mask, width=width)
+        # As wide, but of another height: another picture.
+        report, *_ = bench.render(scene, films, width=width, height=height + 2)
+        assert report["base"] is None and report["saved"], report
+    films, scene = home / "clip", lambda now: write(home, "f0001", ROOM, lamp=(now, 6))
+    bench.render(scene(6), films, sample_clamp=2)
+    report, out, mask, _ = bench.render(scene(1), films, sample_clamp=2)
+    assert report["traced"] == 0, report
+    compare("own sample limit", out,
+            bench.render(write(home, "plain", ROOM, lamp=(1, None)), sample_clamp=2)[1], mask)
+    scene = write(home, "f0002", [crate(), firefly(mark=None)])
+    path = scene.with_suffix(".gltf")
+    data = json.loads(path.read_text())
+    data["materials"][RED]["extensions"] = {
+        "KHR_materials_transmission": {"transmissionFactor": 1}, "KHR_materials_ior": {"ior": 1.5}}
+    path.write_text(json.dumps(data))
+    panel = dict(pos=[0, 3000, 0], target=[0, 0, 0], size=[800, 800], radiance=[9, 9, 9])
+    for _ in range(2):
+        report, out, _, _ = bench.render(scene, home / "aimed", caustics=4096, floor_radius=5000,
+                                         lights=[panel])
+        assert report["base"] is None and not report["saved"] and "caustics" in report["note"], report
+    print("PASS rectangles, own sample limit, caustics refused")
+
+
 def check_random(bench, seeds=(3, 5)):
     """Changes in random order, all on one film, against renders from nothing."""
     size = 48
@@ -594,7 +631,8 @@ def check_time(bench):
 
 
 CASES = [check_reuse, check_hidden, check_key, check_camera_still, check_lights,
-         check_dimmers, check_smoke, check_thin, check_faint, check_files, check_random]
+         check_dimmers, check_smoke, check_thin, check_faint, check_files, check_shape,
+         check_random]
 
 if __name__ == "__main__":
     import sys

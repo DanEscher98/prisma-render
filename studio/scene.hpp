@@ -1,6 +1,8 @@
 #pragma once
+#include <system_error>
 #include <iostream>
 #include <prisma/geometry.hpp>
+#include <prisma/botany.hpp>
 #include "simulation.hpp"
 #include <prisma/hull.hpp>
 #include <prisma/optics.hpp>
@@ -237,6 +239,13 @@ inline Mesh bufferShape(Reader &r) {
   return m;
 }
 
+inline std::vector<prisma::geometry::Section> latheSections(Reader &r) {
+  std::vector<prisma::geometry::Section> profile(r.count(512));
+  for (auto &s : profile)
+    s = {r.number(), r.number()};
+  return profile;
+}
+
 // Private, numeric interchange with the Python front end. Never evaluate scene text.
 inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoints = nullptr) {
   namespace g = prisma::geometry;
@@ -244,7 +253,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
   int sides = r.count();
   if (kind == "mirror" && allowMirror)
     return g::mirror(makeShape(r, false, checkpoints), sides);
-  if (kind == "hull" || kind == "inflate") {
+  if (kind == "hull" || kind == "hull3" || kind == "inflate") {
     V size = r.vec();
     auto mask = [&] {
       sculpt::Silhouette s;
@@ -254,7 +263,9 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
       return s;
     };
     auto front = mask();
-    return sculpt::visualHull(size, front, mask(), sides, kind == "inflate");
+    auto side = mask();
+    auto top = kind == "hull3" ? mask() : sculpt::Silhouette{};
+    return sculpt::visualHull(size, front, side, sides, kind == "inflate", top);
   }
   if (kind == "loft") {
     std::vector<sculpt::Section> profile(r.count());
@@ -262,7 +273,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
       s = {r.number(), r.number(), r.number(), r.number(), r.number()};
     return sculpt::loft(profile, sides);
   }
-  if (kind == "sculpt" || kind == "cloth" || kind == "liquid")
+  if (kind == "sculpt" || kind == "cloth" || kind == "liquid" || kind == "pour" || kind == "ferrofluid" || kind == "membrane")
     return simulation(kind, sides, r, checkpoints);
   if (kind == "indexed") {
     int n = r.count(), f = r.count();
@@ -291,6 +302,16 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
     float corner = r.number(), bevel = r.number();
     return g::box(size, corner, bevel, sides);
   }
+  if (kind == "spruce") {
+    float height = r.number();
+    int seed = r.count(65535), detail = r.count(3);
+    return g::spruce(height, seed, detail);
+  }
+  if (kind == "gear") {
+    int teeth = r.count(128);
+    float module = r.number(), height = r.number(), bore = r.number(), backlash = r.number();
+    return g::gear(teeth, module, height, bore, backlash, sides);
+  }
   if (kind == "cylinder") {
     float radius = r.number(), height = r.number(), bevel = r.number();
     return g::cylinder(radius, height, bevel, sides);
@@ -307,9 +328,7 @@ inline Mesh makeShape(Reader &r, bool allowMirror = true, Checkpoints *checkpoin
     return g::drilledPlate(nx, nz, pitch, height, radius, sides);
   }
   if (kind == "lathe") {
-    std::vector<g::Section> profile(r.count());
-    for (auto &s : profile)
-      s = {r.number(), r.number()};
+    auto profile = latheSections(r);
     bool closed = r.count(1), smooth = r.count(1);
     if (smooth)
       return g::lathe(g::curve(profile, closed), sides, closed, true, g::sharpCorner);
@@ -449,7 +468,7 @@ struct Scene {
       return false;
     return triangles > 8000000 || vertices > 12000000 || triangles > unique + unique / 2;
   }
-  std::string update(Reader &r) {
+  std::string update(Reader &r, bool forceInstances = false) {
     // Parse and validate everything before touching the live scene. Retain only
     // shapes referenced by this revision, even in an indefinite editing session.
     std::vector<Ink> materials(r.count());
@@ -517,7 +536,7 @@ struct Scene {
     readSkins(r, materials.size(), pictures, coats, lights, holes, missing);
     r.end();
     std::string mode = "build";
-    if (instance(vertices, triangles, unique)) {
+    if (forceInstances || instance(vertices, triangles, unique)) {
       std::vector<Mesh *> bare;
       for (auto &shape : shapes)
         if (!shape->built() && !shape->faces.empty())
@@ -624,6 +643,7 @@ private:
       uint64_t offset, size;
       std::shared_ptr<const Image> *slot;
       std::string error;
+      bool storageFailure = false;
     };
     std::vector<File> files;
     std::vector<std::shared_ptr<const Image> *> places;
@@ -646,13 +666,21 @@ private:
     prisma::detail::parallelRows(int(files.size()), defaultWorkers(), [&](int i) {
       auto &f = files[i];
       try {
-        *f.slot = std::make_shared<Image>(f.path, f.offset, f.size);
+        *f.slot = std::make_shared<Image>(f.path, f.offset, f.size, true);
+      } catch (const std::system_error &error) {
+        f.error = error.what();
+        f.storageFailure = true;
+      } catch (const std::bad_alloc &error) {
+        f.error = error.what();
+        f.storageFailure = true;
       } catch (const std::exception &error) {
         f.error = error.what(); // the plain colour of the material still applies
       }
     });
     for (auto &f : files)
       if (!f.error.empty()) {
+        if (f.storageFailure)
+          throw std::runtime_error("texture storage failure: " + f.error);
         ++missing;
         std::cerr << "image left out: " << f.path << " at " << f.offset << ": " << f.error << '\n';
       }

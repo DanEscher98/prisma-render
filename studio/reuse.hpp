@@ -53,9 +53,9 @@ struct Reuse {
 // The sums of a finished frame, before the denoiser, and the movers each pixel
 // met. One line of text, then the arrays: only the columns that were sampled.
 struct KeptFilm {
-  static constexpr const char *magic = "PRISMA-FILM", *version = "3";
+  static constexpr const char *magic = "PRISMA-FILM", *version = "4";
   std::string key, world; // the set and recipe; what the worker derives from the scene
-  int width = 0, spp = 0, from = 0, columns = 0, pilot = 0, lights = 0;
+  int width = 0, height = 0, spp = 0, from = 0, columns = 0, pilot = 0, lights = 0;
   float tolerance = 0; // the largest that pixels in it were reused with
   bool guides = false, coverage = false;
   std::vector<Mover> movers;
@@ -83,7 +83,7 @@ struct KeptFilm {
     text << std::hex << h;
     return text.str();
   }
-  size_t pixels() const { return size_t(columns) * width; }
+  size_t pixels() const { return size_t(columns) * height; }
   uint64_t bytes() const {
     return uint64_t(pixels()) * ((2 + lights) * sizeof(V) + (lights ? 2 * lights + 1 : 0) * sizeof(float) + sizeof(float) + 2 * sizeof(uint64_t) +
                                  guides * sizeof(PhotoSet::Features) + coverage * sizeof(float));
@@ -115,7 +115,7 @@ struct KeptFilm {
     std::error_code ignored;
     {
       std::ofstream out(draft, std::ios::binary);
-      out << magic << ' ' << version << ' ' << key << ' ' << world << ' ' << width << ' ' << spp
+      out << magic << ' ' << version << ' ' << key << ' ' << world << ' ' << width << ' ' << height << ' ' << spp
           << ' ' << from << ' ' << columns << ' ' << pilot << ' ' << tolerance << ' ' << guides << ' ' << coverage << ' '
           << lights << ' ' << movers.size();
       for (const auto &m : movers)
@@ -158,6 +158,7 @@ struct KeptFilm {
     key = r.read<std::string>();
     world = r.read<std::string>();
     width = r.count(16384);
+    height = r.count(16384);
     spp = r.count(256);
     from = r.count(16384);
     columns = r.count(16384);
@@ -167,7 +168,7 @@ struct KeptFilm {
     coverage = r.count(1);
     lights = r.count(Scene::maxDimmers);
     movers = Reuse::readMovers(r);
-    if (key != like.key || world != like.world || width != like.width || spp != like.spp ||
+    if (key != like.key || world != like.world || width != like.width || height != like.height || spp != like.spp ||
         from != like.from || columns != like.columns ||
         lights != like.lights)
       throw std::runtime_error("film of another set, view or recipe");

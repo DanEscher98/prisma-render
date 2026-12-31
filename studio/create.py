@@ -293,13 +293,16 @@ class Scene:
 
     def save(self, path):
         payload = json.dumps(self.data, allow_nan=False, separators=(",", ":")).encode()
-        if len(payload) > 1024 * 1024:
-            raise ValueError("scene exceeds 1 MiB")
+        if len(payload) > 1 << 30:
+            raise ValueError("scene exceeds 1 GiB")
+        if str(path).endswith(".json.gz"):
+            import gzip
+            payload = gzip.compress(payload, compresslevel=6, mtime=0)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         with Path(path).open("xb") as f:
             f.write(payload)
 
-    def render(self, path, width=512, spp=8, photo=None, time=0, *, device="cpu"):
+    def render(self, path, width=512, spp=8, photo=None, time=0, *, device="cpu", height=None):
         """Render the current in-memory scene without writing a source file."""
         import tempfile
 
@@ -321,6 +324,8 @@ class Scene:
                 "--device",
                 device,
             ]
+            if height is not None:
+                cmd.extend(["--height", str(height)])
             if photo is not None:
                 cmd.extend(["--photo", photo])
             result = subprocess.run(cmd, stdout=subprocess.PIPE, check=False)

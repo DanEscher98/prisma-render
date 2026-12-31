@@ -2,11 +2,14 @@
 #include "develop.hpp"
 #include "oidn.hpp"
 #include "reuse.hpp"
+#include <chrono>
+#include <istream>
 #include <optional>
 
 namespace workbench {
 // With PRISMA_CROP916 only the columns a 9:16 picture keeps are sampled, with a
-// margin of 20 for the denoiser. The image stays square.
+// margin of 20 for the denoiser. The image stays square: a
+// rectangular one is sampled whole.
 inline bool outsideCrop([[maybe_unused]] int x, [[maybe_unused]] int width) {
 #ifdef PRISMA_CROP916
   return x < width * 7 / 32 - 20 || x > width * 25 / 32 + 20;
@@ -18,8 +21,8 @@ inline bool outsideCrop([[maybe_unused]] int x, [[maybe_unused]] int width) {
 // slices), optionally stopping early where the pixel is already clean, and are
 // then denoised once. A plain render is one slice of every sample.
 class Film {
-  int next = 0, width = 0, spp = 0, count = 0;
-  std::array<float, 7> recipe{};
+  int next = 0, width = 0, height = 0, spp = 0, count = 0;
+  std::array<float, 9> recipe{};
   bool raw = false;
   std::vector<V> sum;
   std::vector<float> moment; // sum of squared luminance
@@ -39,58 +42,73 @@ class Film {
   std::vector<float> spreads; // `moment` of each share, and then of the rest
   uint64_t watch = 0;
 
+  bool outside(int x) const { return width == height && outsideCrop(x, width); }
+
   template <class Pick>
   void expose(int from, int to, int stride, int workers, const PhotoSet &set, const Lens &lens,
               const Vapor &vapor, Pick pick) {
     PRISMA_TIME(expose);
-    prisma::detail::parallelRows(width, workers, [&](int y) {
-      for (int x = 0; x < width; ++x) {
-        if (outsideCrop(x, width))
-          continue;
-        const int i = y * width + x;
-        if (!pick(i))
-          continue;
-        const uint32_t pixel = hash32(uint32_t(i));
-        V total = sum[i];
-        for (int j = from; j < to; j += stride) {
-          const Samples s = set.samples({pixel, j}, x, y, spp);
-          auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s);
-          float covered;
-          PhotoSet::Met movers;
-          V shares[Scene::maxDimmers];
-          V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i],
-                           hits.empty() ? nullptr : &covered, touch.empty() ? nullptr : &movers,
-                           parts.empty() ? nullptr : shares);
-          if (!std::isfinite(L.x + L.y + L.z))
-            throw std::runtime_error("non-finite radiance");
-          if (!parts.empty()) {
-            const V kept{L.x > 10 ? 10 / L.x : 1, L.y > 10 ? 10 / L.y : 1, L.z > 10 ? 10 / L.z : 1};
-            const size_t lights = set.scene.dimmers.size();
-            V rest = L * kept;
-            for (size_t k = 0; k < lights; ++k) {
-              const V share = shares[k] * kept;
-              parts[i * lights + k] += share;
-              spreads[i * (lights + 1) + k] += sq(photo::luma(share));
-              rest = rest - share;
-            }
-            spreads[i * (lights + 1) + lights] += sq(photo::luma(rest));
+    // Independent rectangular jobs keep nearby rays in cache and avoid a
+    // last long scanline keeping the remaining cores idle. Pixel order
+    // within the sample sequence is unchanged.
+    const int columns = (width + 31) / 32;
+    prisma::detail::parallelRows(columns * ((height + 3) / 4), workers, [&](int job) {
+      const int left = (job % columns) * 32, top = (job / columns) * 4;
+      for (int y = top; y < min(top + 4, height); ++y)
+        for (int x = left; x < min(left + 32, width); ++x) {
+          const int i = y * width + x;
+          if (outside(x) || !pick(i))
+            continue;
+          const uint32_t pixel = hash32(uint32_t(i));
+          V total = sum[i];
+          float squareSum = moment[i];
+          const Samples base = set.samples({pixel, 0}, x, y, spp);
+          Samples s = base;
+          for (int j = from; j < to; j += stride) {
+            s.step = j;
+            s.order = base.order | uint32_t(j);
+            auto ray = lens.ray((x + s.at(0)) / width, (y + s.at(1)) / height, s);
+            float covered;
+            PhotoSet::Met movers;
+            V shares[Scene::maxDimmers];
+            V L = set.trace(ray, s, vapor, features.empty() ? nullptr : &features[i],
+                            hits.empty() ? nullptr : &covered, touch.empty() ? nullptr : &movers,
+                            parts.empty() ? nullptr : shares);
+            if (!std::isfinite(L.x + L.y + L.z))
+              throw std::runtime_error("non-finite radiance");
+            if (!parts.empty())
+              divide(i, L, shares, set);
+            L = vmin(L, set.sampleClamp);
+            total += L;
+            squareSum += sq(photo::luma(L));
+            if (!hits.empty())
+              hits[i] += covered;
+            if (!touch.empty())
+              touch[i] |= movers.any, front[i] |= movers.seen;
+            if (movers.any & watch)
+              ++met[i];
+            if (movers.seen & watch)
+              shown[i] = 1;
           }
-          L = vmin(L, 10);
-          total += L;
-          moment[i] += sq(photo::luma(L));
-          ++taken[i];
-          if (!hits.empty())
-            hits[i] += covered;
-          if (!touch.empty())
-            touch[i] |= movers.any, front[i] |= movers.seen;
-          if (movers.any & watch)
-            ++met[i];
-          if (movers.seen & watch)
-            shown[i] = 1;
+          taken[i] += (to - from + stride - 1) / stride;
+          moment[i] = squareSum;
+          sum[i] = total;
         }
-        sum[i] = total;
-      }
     });
+  }
+  // Add what each dimmer gave of a sample, clipped as the whole of it is.
+  void divide(size_t i, V L, const V *shares, const PhotoSet &set) {
+    const float top = set.sampleClamp;
+    const V kept{L.x > top ? top / L.x : 1, L.y > top ? top / L.y : 1, L.z > top ? top / L.z : 1};
+    const size_t lights = set.scene.dimmers.size();
+    V rest = L * kept;
+    for (size_t k = 0; k < lights; ++k) {
+      const V share = shares[k] * kept;
+      parts[i * lights + k] += share;
+      spreads[i * (lights + 1) + k] += sq(photo::luma(share));
+      rest = rest - share;
+    }
+    spreads[i * (lights + 1) + lights] += sq(photo::luma(rest));
   }
   float variance(int i) const {
     const int n = taken[i];
@@ -101,36 +119,43 @@ class Film {
   void adapt(int workers, const PhotoSet &set, const Lens &lens, const Vapor &vapor) {
     std::vector<unsigned char> active(sum.size(), 1);
     int done = 0;
-    for (int until = min(16, spp);; until = min(2 * until, spp)) {
-      expose(done, until, 1, workers, set, lens, vapor, [&](int i) { return active[i] != 0; });
+    const int limit = spp / count;
+    for (int until = min(16, limit);; until = min(2 * until, limit)) {
+      expose(next + done * count, until * count, count, workers, set, lens, vapor,
+             [&](int i) { return active[i] != 0; });
       done = until;
-      if (done == spp)
+      if (done == limit)
         return;
       std::vector<unsigned char> noisy(sum.size());
-      prisma::detail::parallelRows(width, workers, [&](int y) {
+      prisma::detail::parallelRows(height, workers, [&](int y) {
         for (int x = 0; x < width; ++x) {
-          if (outsideCrop(x, width))
+          if (outside(x))
             continue;
-          float error = 0, light = 0;
+          float error = 0, light = 0, low = 1e20f, high = 0;
           int n = 0;
-          for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
+          for (int v = max(0, y - 1); v <= min(height - 1, y + 1); ++v)
             for (int u = max(0, x - 1); u <= min(width - 1, x + 1); ++u, ++n) {
               const int j = v * width + u;
               error += variance(j);
-              light += photo::luma(sum[j]) / taken[j];
+              const float mean = photo::luma(sum[j]) / taken[j];
+              light += mean;
+              low = min(low, mean);
+              high = max(high, mean);
             }
           error = sqrtf(error / n) * set.exposure;
           light = light / n * set.exposure;
-          noisy[y * width + x] = error > set.noise * sqrtf(light + .001f);
+          const bool edge = done * count < set.edgeSamples && (high - low) * set.exposure >
+                              .08f * sqrtf(light + .001f);
+          noisy[y * width + x] = edge || error > set.noise * sqrtf(light + .001f);
         }
       });
       bool any = false;
-      for (int y = 0; y < width; ++y)
+      for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x) {
-          if (outsideCrop(x, width))
+          if (outside(x))
             continue;
           bool keep = false;
-          for (int v = max(0, y - 1); v <= min(width - 1, y + 1); ++v)
+          for (int v = max(0, y - 1); v <= min(height - 1, y + 1); ++v)
             for (int u = max(0, x - 1); u <= min(width - 1, x + 1); ++u)
               keep |= noisy[v * width + u] != 0;
           // A pixel that stopped stays stopped: its samples must stay a prefix.
@@ -147,11 +172,12 @@ class Film {
     film.key = reuse.key;
     film.world = KeptFilm::derived(set);
     film.width = width;
+    film.height = height;
     film.spp = spp;
-    while (film.from < width && outsideCrop(film.from, width))
+    while (film.from < width && outside(film.from))
       ++film.from;
     int end = width;
-    while (end > film.from && outsideCrop(end - 1, width))
+    while (end > film.from && outside(end - 1))
       --end;
     film.columns = end - film.from;
     film.guides = !features.empty();
@@ -170,17 +196,17 @@ class Film {
   void spread(const PhotoSet &set, const KeptFilm &area, int pilot,
               std::vector<unsigned char> &mark) const {
     const int grow = set.reuseGrow, columns = area.columns, side = columns + 1;
-    std::vector<uint32_t> total(size_t(side) * (width + 1)); // finds above and to the left
+    std::vector<uint32_t> total(size_t(side) * (height + 1)); // finds above and to the left
     auto found = [&](int x, int y) { return met[size_t(y) * width + area.from + x]; };
-    for (int y = 0; y < width; ++y)
+    for (int y = 0; y < height; ++y)
       for (int x = 0; x < columns; ++x) {
         const size_t i = size_t(y + 1) * side + x + 1;
         total[i] = total[i - 1] + total[i - side] - total[i - side - 1] + found(x, y);
       }
-    for (int y = 0; y < width; ++y)
+    for (int y = 0; y < height; ++y)
       for (int x = 0; x < columns; ++x) {
         const int left = max(0, x - grow), right = min(columns, x + grow + 1);
-        const int top = max(0, y - grow), bottom = min(width, y + grow + 1);
+        const int top = max(0, y - grow), bottom = min(height, y + grow + 1);
         const size_t a = size_t(top) * side, b = size_t(bottom) * side;
         const uint32_t finds = total[b + right] - total[b + left] - total[a + right] + total[a + left];
         const int samples = (right - left) * (bottom - top) * pilot;
@@ -195,18 +221,18 @@ class Film {
     constexpr int reach = 8;
     std::vector<unsigned char> beside(shown.size()), near(shown.size());
     auto widen = [&](const auto &from, auto &to, int across, int down) {
-      prisma::detail::parallelRows(width, workers, [&](int y) {
+      prisma::detail::parallelRows(height, workers, [&](int y) {
         for (int x = area.from; x < area.from + area.columns; ++x)
           for (int k = -reach; k <= reach && !to[size_t(y) * width + x]; ++k) {
             const int u = x + k * across, v = y + k * down;
-            if (u >= 0 && u < width && v >= 0 && v < width)
+            if (u >= 0 && u < width && v >= 0 && v < height)
               to[size_t(y) * width + x] = from[size_t(v) * width + u];
           }
       });
     };
     widen(shown, beside, 1, 0);
     widen(beside, near, 0, 1);
-    prisma::detail::parallelRows(width, workers, [&](int y) {
+    prisma::detail::parallelRows(height, workers, [&](int y) {
       for (int x = area.from; x < area.from + area.columns; ++x) {
         const size_t i = size_t(y) * width + x;
         if (!near[i] || mark[i])
@@ -215,7 +241,7 @@ class Film {
         for (int j = shown[i] ? 0 : pilot; j < spp && !mark[i]; ++j) {
           const Samples s = set.samples({pixel, j}, x, y, spp);
           mark[i] = shown[i] ||
-                    set.sees(lens.ray((x + s.at(0)) / width, (y + s.at(1)) / width, s), s, fresh);
+                    set.sees(lens.ray((x + s.at(0)) / width, (y + s.at(1)) / height, s), s, fresh);
         }
       }
     });
@@ -241,9 +267,9 @@ class Film {
   void judge(const PhotoSet &set, const KeptFilm &base, std::vector<unsigned char> &mark,
              Read read) const {
     const int grow = set.reuseGrow, columns = base.columns, side = columns + 1;
-    std::vector<double> moved(size_t(side) * (width + 1)), light(moved.size());
+    std::vector<double> moved(size_t(side) * (height + 1)), light(moved.size());
     size_t k = 0;
-    for (int y = 0; y < width; ++y)
+    for (int y = 0; y < height; ++y)
       for (int x = 0; x < columns; ++x, ++k) {
         const auto [size, bright] = read(size_t(y) * width + base.from + x, k);
         const size_t i = size_t(y + 1) * side + x + 1;
@@ -251,11 +277,11 @@ class Film {
         moved[i] = moved[i - 1] + moved[i - side] - moved[i - side - 1] + size;
         light[i] = light[i - 1] + light[i - side] - light[i - side - 1] + bright;
       }
-    for (int y = 0; y < width; ++y)
+    for (int y = 0; y < height; ++y)
       for (int x = 0; x < columns; ++x) {
         const int left = max(0, x - grow), right = min(columns, x + grow + 1);
         const size_t a = size_t(max(0, y - grow)) * side,
-                     b = size_t(min(width, y + grow + 1)) * side;
+                     b = size_t(min(height, y + grow + 1)) * side;
         auto around = [&](const std::vector<double> &t) {
           return t[b + right] - t[b + left] - t[a + right] + t[a + left];
         };
@@ -265,10 +291,10 @@ class Film {
   }
   // Count what was traced, for the report. The crop leaves some columns out.
   void account(Reuse &reuse, std::vector<unsigned char> mark) const {
-    for (int y = 0; y < width; ++y)
+    for (int y = 0; y < height; ++y)
       for (int x = 0; x < width; ++x) {
         auto &m = mark[size_t(y) * width + x];
-        if (outsideCrop(x, width))
+        if (outside(x))
           m = 0;
         else
           ++(m ? reuse.traced : reuse.reused);
@@ -347,7 +373,7 @@ class Film {
         hint.resize(parts.size());
       }
       size_t k = 0;
-      for (int y = 0; y < width; ++y)
+      for (int y = 0; y < height; ++y)
         for (int x = area.from; x < area.from + area.columns; ++x, ++k) {
           const size_t i = size_t(y) * width + x;
           mark[i] |= ((loose ? base.front[k] : base.touch[k]) & old) != 0;
@@ -406,7 +432,7 @@ class Film {
       if (from.empty())
         return;
       to.reserve(film.pixels() * each);
-      for (int y = 0; y < width; ++y) {
+      for (int y = 0; y < height; ++y) {
         const auto row = from.begin() + (size_t(y) * width + film.from) * each;
         to.insert(to.end(), row, row + film.columns * each);
       }
@@ -458,65 +484,118 @@ class Film {
     }
   }
 
+  // Each shutter interval represents the same amount of time. Do not
+  // brighten a noisy pose by averaging raw sums with unequal sample counts.
+  // Store sums of pose means, then restore sum units for resolve().
+  std::vector<V> means;
+  std::vector<float> squares;
+  std::vector<int> totals;
+  std::vector<PhotoSet::Features> guides;
+
+  void mergePose() {
+    if (!next) {
+      means.resize(sum.size());
+      squares.resize(sum.size());
+      totals.resize(sum.size());
+      guides.resize(features.size());
+    }
+    const bool last = next + 1 == count;
+    for (size_t i = 0; i < sum.size(); ++i) {
+      float n = float(taken[i]);
+      totals[i] += taken[i];
+      means[i] += sum[i] / n;
+      squares[i] += moment[i] / n;
+      const float scale = last ? float(totals[i]) / count : 0.f;
+      sum[i] = means[i] * scale;
+      moment[i] = squares[i] * scale;
+      taken[i] = last ? totals[i] : 0;
+      if (!guides.empty()) {
+        guides[i].albedo += features[i].albedo / n;
+        guides[i].normal += features[i].normal / n;
+        features[i] = {guides[i].albedo * scale, guides[i].normal * scale};
+      }
+    }
+    if (last) {
+      std::vector<V>().swap(means);
+      std::vector<float>().swap(squares);
+      std::vector<int>().swap(totals);
+      std::vector<PhotoSet::Features>().swap(guides);
+    }
+  }
+
 public:
+  double samplingMs = 0, resolveMs = 0;
+  std::vector<float> covered; // alpha of the finished frame, when it was asked for
+
   // The caller discards this object on any worker error or after delivery.
   // Return no frame until all slices have contributed.
-  std::optional<Frame> add(int index, int slices, int w, int samples, int workers, bool linear,
+  std::optional<Frame> add(int index, int slices, int w, int rows, int samples, int workers, bool linear,
                            const PhotoSet &set, const Lens &lens, const Lens &guide,
-                           const Vapor &vapor, Reuse *reuse = nullptr) {
-    if (slices < 1 || samples < 1 || samples > 256 || samples % slices || w < 1 ||
+                           const Vapor &vapor, std::vector<float> *uncertainty = nullptr,
+                           Reuse *reuse = nullptr) {
+    if (slices < 1 || samples < 1 || samples > 256 || samples % slices || w < 1 || rows < 1 ||
         index >= slices || index != next)
       throw std::invalid_argument("invalid shutter slice order or dimensions");
-    if (set.noise > 0 && slices > 1)
-      throw std::invalid_argument("noise needs a single shutter slice");
-    const std::array<float, 7> asked{set.exposure,      float(set.denoise), float(set.neural),
+    if (set.edgeSamples > samples)
+      throw std::invalid_argument("edge_samples exceeds spp");
+    const std::array<float, 9> asked{set.exposure,      float(set.denoise), float(set.neural),
                                      float(set.detail), float(set.blue),    float(set.seed),
-                                     float(set.alpha)};
+                                     set.noise, float(set.edgeSamples), float(set.alpha)};
     if (next == 0) {
       width = w;
+      height = rows;
       spp = samples;
       count = slices;
       recipe = asked;
       raw = linear;
-      sum.resize(size_t(w) * w);
+      sum.resize(size_t(w) * rows);
       moment.resize(sum.size());
       taken.resize(sum.size());
       if (!raw && (set.neural || (set.denoise && set.detail)))
         features.resize(sum.size());
       if (set.alpha)
         hits.assign(sum.size(), 0.f);
-      if (vapor.density > 0 && !set.scene.dimmers.empty())
-        throw std::invalid_argument("dimmers do not work in vapor");
       if (const size_t lights = set.scene.dimmers.size()) {
+        if (vapor.density > 0 || set.noise > 0)
+          throw std::invalid_argument("dimmers do not work in vapor or with noise");
         parts.resize(sum.size() * lights);
         spreads.resize(sum.size() * (lights + 1));
       }
       if (!raw && set.neural)
         Oidn::shared(); // fail before the render, not after it
-    } else if (width != w || spp != samples || count != slices || raw != linear || recipe != asked)
+    } else if (width != w || height != rows || spp != samples || count != slices || raw != linear || recipe != asked)
       throw std::invalid_argument("mismatched shutter slice settings");
-    const char *whole = set.noise > 0          ? "noise stops pixels at different counts"
-                        : count > 1            ? "shutter slices"
-                        : vapor.density > 0    ? "vapor"
-                                               : nullptr;
+    using Timer = std::chrono::steady_clock;
+    auto start = Timer::now();
+    const char *whole = set.noise > 0               ? "noise stops pixels at different counts"
+                        : count > 1                 ? "shutter slices"
+                        : vapor.density > 0         ? "vapor"
+                        : !set.guide.cells.empty() ? "caustics are aimed by the whole scene"
+                                                    : nullptr;
     if (reuse && whole) {
       reuse->note = std::string("films are not kept with this option: ") + whole;
       account(*reuse, std::vector<unsigned char>(sum.size(), 1));
     }
-    if (set.noise > 0)
+    if (set.noise > 0) {
       adapt(workers, set, lens, vapor);
-    else if (reuse && !whole)
+      if (count > 1)
+        mergePose();
+    } else if (reuse && !whole)
       renew(*reuse, workers, set, lens, vapor);
     else
       expose(index, spp, count, workers, set, lens, vapor, [](int) { return true; });
+    samplingMs += std::chrono::duration<double, std::milli>(Timer::now() - start).count();
     if (++next != count)
       return std::nullopt;
     relight(set.scene.dimmers);
-    return resolve(workers, set, guide);
+    start = Timer::now();
+    covered = alpha();
+    auto frame = resolve(workers, set, guide, uncertainty);
+    resolveMs = std::chrono::duration<double, std::milli>(Timer::now() - start).count();
+    return frame;
   }
   // Straight alpha (0..1), one value per pixel, resolved from the primary-ray
-  // coverage summed in `expose`. Empty when the recipe didn't ask for it, or
-  // when the frame was adopted rather than exposed here (see `adopt`).
+  // coverage summed in `expose`. Empty when the recipe didn't ask for it.
   std::vector<float> alpha() const {
     if (hits.empty())
       return {};
@@ -525,28 +604,72 @@ public:
       out[i] = taken[i] ? hits[i] / float(taken[i]) : 0.f;
     return out;
   }
-  // Resolve sums made elsewhere: RGB plus squared luminance per pixel.
-  Frame adopt(const std::vector<std::array<float, 4>> &sums, int w, int samples, bool linear,
-              int workers, const PhotoSet &set, const Lens &guide) {
+  // Consume the fixed-size packet before validating the rest of the request.
+  // At 8K the guided wire format alone is 3 GiB: do not duplicate it here.
+  void ingest(std::istream &in, int w, int rows, int samples, bool linear, bool guided,
+              bool adaptive, int slices) {
     width = w;
+    height = rows;
     spp = samples;
     raw = linear;
-    for (const auto &p : sums) {
-      if (!std::isfinite(p[0] + p[1] + p[2] + p[3]))
-        throw std::runtime_error("non-finite Photoreal output");
-      sum.push_back({p[0], p[1], p[2]});
-      moment.push_back(p[3]);
-      taken.push_back(samples);
+    const size_t pixels = size_t(w) * rows;
+    const size_t stride = guided ? 3 : 1;
+    sum.resize(pixels);
+    moment.resize(pixels);
+    taken.assign(pixels, samples);
+    if (guided && !raw)
+      features.resize(pixels);
+    using Word = std::array<float, 4>;
+    std::array<Word, 3 * 1024> block;
+    bool valid = true;
+    for (size_t offset = 0; offset < pixels;) {
+      const size_t length = std::min<size_t>(1024, pixels - offset);
+      if (!in.read(reinterpret_cast<char *>(block.data()), length * stride * sizeof(Word)))
+        throw std::runtime_error("short Photoreal input");
+      for (size_t j = 0; j < length; ++j) {
+        auto vector = [&](size_t k) {
+          const auto &v = block[j * stride + k];
+          valid &= std::isfinite(v[0] + v[1] + v[2]);
+          return V{v[0], v[1], v[2]};
+        };
+        sum[offset + j] = vector(0);
+        moment[offset + j] = block[j * stride][3];
+        valid &= std::isfinite(moment[offset + j]);
+        if (!features.empty())
+          features[offset + j] = {vector(1), vector(2)};
+      }
+      offset += length;
     }
-    return resolve(workers, set, guide);
+    if (adaptive) {
+      static_assert(sizeof(int) == 4);
+      if (!in.read(reinterpret_cast<char *>(taken.data()), pixels * sizeof(int)))
+        throw std::runtime_error("short adaptive sample counts");
+      for (auto n : taken)
+        if (n != samples && (n < 16 * slices || n > samples || (slices == 1 && (n & (n - 1)))))
+          throw std::runtime_error("invalid adaptive sample count");
+    }
+    if (!valid)
+      throw std::runtime_error("non-finite Photoreal output");
+  }
+
+  Frame finish(int workers, const PhotoSet &set, const Lens &guide,
+               std::vector<float> *uncertainty = nullptr) {
+    if ((!raw && (set.neural || (set.denoise && set.detail))) != !features.empty())
+      throw std::invalid_argument("incorrect Photoreal guides");
+    return resolve(workers, set, guide, uncertainty);
   }
 
 private:
-  Frame resolve(int workers, const PhotoSet &set, const Lens &guide) {
+  Frame resolve(int workers, const PhotoSet &set, const Lens &guide,
+                std::vector<float> *uncertainty) {
     PRISMA_TIME(resolve);
     Frame frame{std::move(sum)};
-    std::vector<float> spread(set.denoise && !raw && !set.neural ? taken.size() : 0);
+    const bool estimate = uncertainty || (set.denoise && !set.neural);
+    std::vector<float> spread(estimate && !raw ? taken.size() : 0);
     std::vector<V> albedo, normal;
+    albedo.reserve(features.size());
+    if (set.neural)
+      normal.reserve(features.size());
     for (size_t i = 0; i < taken.size(); ++i) {
       const float n = float(taken[i]);
       frame.samples += taken[i];
@@ -556,15 +679,24 @@ private:
                     max(taken[i] - 1, 1);
       if (!features.empty()) {
         albedo.push_back(vmin(features[i].albedo / n, 1));
-        normal.push_back(features[i].normal / n);
+        if (set.neural)
+          normal.push_back(features[i].normal / n);
       }
     }
+    // Release accumulation buffers before allocating the filter's guides.
+    std::vector<float>().swap(moment);
+    std::vector<int>().swap(taken);
+    std::vector<PhotoSet::Features>().swap(features);
     if (raw)
       return frame;
     if (set.neural)
       Oidn::shared().filter(frame.linear, albedo, normal, width, workers);
     else if (set.denoise && spp > 1)
-      Develop(width).filter(frame.linear, spread, albedo, workers, set, guide);
+      Develop(width, height).filter(frame.linear, spread, std::move(albedo), workers, set, guide);
+    // Variance of the *mean*, including the actual per-pixel sample budget.
+    // TemporalAccumulator therefore receives no second 1/spp multiplier.
+    if (uncertainty && spp > 1)
+      *uncertainty = std::move(spread);
     return frame;
   }
 };

@@ -1,5 +1,8 @@
 // Persistent geometry and rendering worker. The public entry point is ./prisma.
+#define PRISMA_STUDIO_PAGED
+#include "scratch.hpp"
 #include "film.hpp"
+#include "temporal.hpp"
 #include "photo_gpu.hpp"
 #include "../examples/compute/stream.hpp"
 #include "bake.hpp"
@@ -10,6 +13,17 @@
 using namespace workbench;
 using Clock = std::chrono::steady_clock;
 static_assert(sizeof(float) == 4 && std::endian::native == std::endian::little);
+
+// One request at a time. These are wall intervals, not thread CPU times.
+// The sampling stage includes traversal, shading and adaptive decisions.
+struct Profile {
+  double sampling = 0, ingest = 0, resolve = 0, temporal = 0, display = 0;
+};
+static Profile profile;
+
+static double millis(Clock::time_point start) {
+  return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+}
 
 static void send(const std::vector<char> &bytes) {
   std::cout << "data " << bytes.size() << '\n';
@@ -64,10 +78,13 @@ static void sendLinear(const Frame &frame) {
   std::cout.write(reinterpret_cast<const char *>(frame.linear.data()), bytes);
 }
 
-static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic,
-                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1,
-                   Reuse *reuse = nullptr) {
-  int w = r.count(4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
+static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic, int height,
+                   std::optional<Film> *shutter = nullptr, int index = 0, int count = 1, uint64_t *spent = nullptr,
+                   TakeHistory *history = nullptr, Reuse *reuse = nullptr) {
+  int w = r.count(photographic ? 8192 : 4096), spp = r.count(256), workers = r.count(128), depth = r.count(2);
+  const int rows = height ? height : w;
+  if (!photographic && rows > 4096)
+    throw std::invalid_argument("invalid Fast image height");
   V eye = r.vec(), target = r.vec(), bg = r.vec();
   float fov = r.number(), light = r.number();
   auto vapor = vaporSettings(r);
@@ -78,46 +95,58 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     r.end();
   Lens lens =
       set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
+  lens = lens.framed(w, rows);
   workers = workers ? workers : defaultWorkers();
   Frame frame;
   std::vector<float> alpha; // one value per pixel, 0..1; empty unless requested
   if (set) {
-    const Lens guide = pinhole(*set, eye * .01f, target * .01f, fov);
+    const Lens guide = pinhole(*set, eye * .01f, target * .01f, fov).framed(w, rows);
     std::optional<Film> single;
     auto &film = shutter ? *shutter : single;
     if (!film)
       film.emplace();
-    auto result = film->add(index, count, w, spp, workers, linear, *set, lens, guide, vapor,
-                            reuse);
+    std::vector<float> uncertainty;
+    auto result = film->add(index, count, w, rows, spp, workers, linear, *set, lens, guide, vapor,
+                            history ? &uncertainty : nullptr, reuse);
     if (!result) {
       std::cout << "ok slice\n";
       return;
     }
     frame = std::move(*result);
     if (set->alpha)
-      alpha = film->alpha();
+      alpha = film->covered;
+    profile = {film->samplingMs, 0, film->resolveMs};
+    if (spent)
+      *spent = frame.samples;
     film.reset();
+    if (history && !linear) {
+      auto start = Clock::now();
+      history->accumulate(frame, w, workers, *set, guide, std::move(uncertainty));
+      profile.temporal = millis(start);
+    }
   } else {
     Lighting studio(scene, bg, light);
     frame = integrate(w, spp, workers, [&](int x, int y, const Samples &s) {
-      return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / w, s), s, depth, vapor);
-    });
+      return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / rows, s), s, depth, vapor);
+    }, 0, 0, rows);
   }
   if (linear)
     return sendLinear(frame);
   if (set) {
-    auto data = set->look.develop(std::move(frame.linear), w);
+    auto start = Clock::now();
+    auto pixels = set->look.develop(std::move(frame.linear), w, workers);
+    profile.display = millis(start);
     // Alpha is coverage, not radiance: append it unfiltered, one byte per
     // pixel, straight after the tonemapped RGB the caller already expects.
     if (!alpha.empty()) {
-      data.reserve(data.size() + alpha.size());
+      pixels.reserve(pixels.size() + alpha.size());
       for (float a : alpha)
-        data.push_back(char(int(a * 255.f + .5f)));
+        pixels.push_back(char(int(a * 255.f + .5f)));
     }
-    return send(data);
+    return send(pixels);
   }
   std::vector<char> data;
-  data.reserve(w * w * 3);
+  data.reserve(w * rows * 3);
   for (auto v : frame.linear)
     for (int k = 0; k < 3; k++)
       data.push_back(char(printChannel(v[k])));
@@ -158,23 +187,73 @@ static void gpu(const Scene &scene, Reader &r) {
 }
 
 // Denoise and develop float32 sample sums returned by Dawn like a CPU frame.
-static void photoDevelop(const Scene &scene, Reader &r) {
-  int w = r.count(2048), spp = r.count(256), linear = r.count(1);
-  if (w < 1 || spp < 1)
+static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adaptive, TakeHistory *history,
+                         int height, int slices, bool resolved = false) {
+  int w = r.count(8192), spp = r.count(256), linear = resolved ? 0 : r.count(1);
+  const int rows = height ? height : w;
+  if (w < 1 || spp < 1 || slices < 1 || spp % slices)
     throw std::invalid_argument("invalid Photoreal develop parameters");
   // Take the fixed-length body first: a live session must stay in step.
-  std::vector<std::array<float, 4>> values(size_t(w) * w);
-  if (!std::cin.read(reinterpret_cast<char *>(values.data()), values.size() * 16))
-    throw std::runtime_error("short Photoreal input");
+  Film film;
+  auto start = Clock::now();
+  Frame frame;
+  std::vector<float> uncertainty;
+  if (resolved) {
+    // GPU-resident mode returns linear, spatially filtered RGB and variance
+    // of the unfiltered mean. Never apply the spatial filter a second time.
+    const size_t count = size_t(w) * rows;
+    if (count > 2560 * 1080)
+      throw std::invalid_argument("oversized GPU film");
+    frame.linear.resize(count);
+    if (history)
+      uncertainty.resize(count);
+    std::array<std::array<float, 4>, 1024> block;
+    bool valid = true;
+    for (size_t i = 0; i < count;) {
+      size_t n = min(count - i, block.size());
+      if (!std::cin.read(reinterpret_cast<char *>(block.data()), n * sizeof(block[0])))
+        throw std::runtime_error("incomplete resolved film");
+      for (size_t j = 0; j < n; ++j, ++i) {
+        auto [red, green, blue, variance] = block[j];
+        valid &= std::isfinite(red + green + blue + variance) && variance >= 0;
+        frame.linear[i] = {red, green, blue};
+        if (history)
+          uncertainty[i] = variance;
+      }
+    }
+    if (!valid)
+      throw std::runtime_error("invalid resolved film");
+  } else
+    film.ingest(std::cin, w, rows, spp, linear, guides, adaptive, slices);
+  profile = {0, millis(start)};
   V eye = r.vec() * .01f, target = r.vec() * .01f;
   (void)r.vec();
   float fov = r.number();
   (void)r.number();
   (void)vaporSettings(r);
   PhotoSet set(scene, r);
-  auto frame =
-      Film().adopt(values, w, spp, linear, defaultWorkers(), set, pinhole(set, eye, target, fov));
-  linear ? sendLinear(frame) : send(set.look.develop(std::move(frame.linear), w));
+  const auto guide = pinhole(set, eye, target, fov).framed(w, rows);
+  if (resolved) {
+    if (spp == 1 || !set.denoise || !set.detail || set.neural)
+      throw std::invalid_argument("incompatible resolved film");
+  } else {
+    if (adaptive != (set.noise > 0) || set.edgeSamples > spp)
+      throw std::invalid_argument("mismatched adaptive sample budget");
+    start = Clock::now();
+    frame = film.finish(defaultWorkers(), set, guide, history ? &uncertainty : nullptr);
+    profile.resolve = millis(start);
+  }
+  if (history && !linear) {
+    start = Clock::now();
+    history->accumulate(frame, w, defaultWorkers(), set, guide, std::move(uncertainty));
+    profile.temporal = millis(start);
+  }
+  if (linear)
+    return sendLinear(frame);
+  start = Clock::now();
+  auto data = set.look.develop(std::move(frame.linear), w, defaultWorkers());
+  profile.display = millis(start);
+  send(data);
 }
 
 static void photoGpu(const Scene &scene, Reader &r) {
@@ -184,6 +263,8 @@ static void photoGpu(const Scene &scene, Reader &r) {
   (void)r.number(); // Fast light angle.
   auto vapor = vaporSettings(r);
   PhotoSet set(scene, r);
+  if (set.neural)
+    Oidn::shared();
   PhotoPacket packet(set, eye, target, fov, vapor);
   auto n = packet.words.size() * sizeof(uint32_t);
   std::cout << "data " << n << '\n';
@@ -193,18 +274,32 @@ static void photoGpu(const Scene &scene, Reader &r) {
 int main() {
   std::ios::sync_with_stdio(false);
   std::cout << std::setprecision(9);
+  Scratch scratch;
   Scene scene;
+  uint64_t spent = 0;
   std::optional<Film> shutter;
   std::optional<Reuse> reuse; // for the next photo render, then its report
   bool reused = false;
+  std::unique_ptr<TakeHistory> history;
   std::string line;
   while (std::getline(std::cin, line)) {
     try {
       auto start = Clock::now();
       Reader r(line);
       auto command = r.read<std::string>();
-      if (command == "update") {
-        auto mode = scene.update(r);
+      int height = 0;
+      if (command == "rect") {
+        height = r.count(8192);
+        command = r.read<std::string>();
+        if (!height || (command != "pixels" && command != "linear" && command != "photo-pixels" &&
+                        command != "photo-linear" && command != "photo-slice" &&
+                        command != "photo-slice-linear" && command != "photo-develop" &&
+                        command != "photo-guides" && command != "photo-resolved" && command != "coverage" &&
+                        !command.starts_with("photo-adapt")))
+          throw std::invalid_argument("invalid rectangular render");
+      }
+      if (command == "update" || command == "instances") {
+        auto mode = scene.update(r, command == "instances");
         double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
         auto b = scene.world.bounds();
         std::cout << "ok " << mode << " " << ms << " " << scene.world.triangles() << " "
@@ -212,8 +307,10 @@ int main() {
         for (V v : {b.lo, b.hi})
           for (int j = 0; j < 3; j++)
             std::cout << " " << v[j] * 100;
-        std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat")
-                  << '\n';
+        std::cout << " " << scene.skipped << " " << (scene.world.instanced() ? "instanced" : "flat");
+        if (scratch.enabled())
+          std::cout << " " << scratch.liveBytes() << " " << scratch.peakBytes();
+        std::cout << '\n';
       } else if (command == "layers") {
         scene.setLayers(r);
         std::cout << "ok layers\n";
@@ -237,10 +334,35 @@ int main() {
             std::cout << ' ' << name;
           std::cout << ' ' << reuse->note << '\n';
         }
+      } else if (command == "scratch") {
+        r.end();
+        std::cout << "ok " << scratch.liveBytes() << " " << scratch.peakBytes() << '\n';
       } else if (command == "primitive") {
         auto local = makeShape(r);
         r.end();
         geometryBytes(local);
+      } else if (command == "lathe-curve") {
+        // The liquid has to fit between the rendered rings, not just the
+        // control points. Return the same meridian without loading a scene.
+        auto sections = latheSections(r);
+        r.end();
+        auto wall = prisma::geometry::curve(sections);
+        std::cout << "ok";
+        for (auto s : wall)
+          std::cout << ' ' << s.radius << ' ' << s.y;
+        std::cout << '\n';
+      } else if (command == "photo-history") {
+        int enable = r.count(2);
+        r.end();
+        auto accepted = history ? history->accepted : 0;
+        auto moving = history ? history->moving : 0;
+        const bool tracked = history && history->tracking();
+        auto mapped = history ? history->mapped : 0;
+        history = enable ? std::make_unique<TakeHistory>(enable == 2) : nullptr;
+        std::cout << "ok " << accepted << ' ' << moving;
+        if (tracked)
+          std::cout << ' ' << mapped;
+        std::cout << '\n';
       } else if (command == "photo-cancel") {
         r.end();
         shutter.reset();
@@ -249,35 +371,50 @@ int main() {
         throw std::invalid_argument("no scene");
       } else if (command == "photo-slice" || command == "photo-slice-linear") {
         int index = r.count(255), count = r.count(256);
-        pixels(scene, r, command == "photo-slice-linear", true, &shutter, index, count);
+        pixels(scene, r, command == "photo-slice-linear", true, height, &shutter, index, count, &spent, history.get());
       } else if (command == "gpu")
         gpu(scene, r);
       else if (command == "photo-gpu")
         photoGpu(scene, r);
-      else if (command == "photo-develop")
-        photoDevelop(scene, r);
-      else if (command == "pixels" || command == "linear")
-        pixels(scene, r, command == "linear", false);
+      else if (command == "photo-resolved")
+        photoDevelop(scene, r, false, false, history.get(), height, 1, true);
+      else if (command == "photo-develop" || command == "photo-guides" ||
+               command == "photo-adapt" || command == "photo-adapt-guides" ||
+               command == "photo-adapt-shutter" || command == "photo-adapt-shutter-guides") {
+        const int slices = command.starts_with("photo-adapt-shutter") ? r.count(256) : 1;
+        photoDevelop(scene, r, command.ends_with("-guides"), command.starts_with("photo-adapt"),
+                     history.get(), height, slices);
+      } else if (command == "pixels" || command == "linear")
+        pixels(scene, r, command == "linear", false, height);
       else if (command == "photo-linear" || command == "photo-pixels") {
         const bool film = reuse && !reused;
         reused = reused || film;
-        pixels(scene, r, command == "photo-linear", true, nullptr, 0, 1, film ? &*reuse : nullptr);
+        pixels(scene, r, command == "photo-linear", true, height, nullptr, 0, 1, &spent, nullptr,
+               film ? &*reuse : nullptr);
         scene.restoreLights();
-      }
-      else if (command == "coverage") {
+      } else if (command == "photo-profile") {
+        r.end();
+        std::cout << "ok " << profile.sampling << ' ' << profile.ingest << ' ' << profile.resolve
+                  << ' ' << profile.temporal << ' ' << profile.display << '\n';
+      } else if (command == "photo-budget") {
+        r.end();
+        std::cout << "ok " << spent << '\n';
+      } else if (command == "coverage") {
         int w = r.count(1024);
         V eye = r.vec(), target = r.vec();
         Lens lens(eye * .01f, target * .01f, r.number());
         r.end();
-        if (w < 1)
-          throw std::invalid_argument("missing mask width");
+        const int rows = height ? height : w;
+        if (w < 1 || rows > 1024)
+          throw std::invalid_argument("invalid mask dimensions");
+        lens = lens.framed(w, rows);
         // Pinhole centre sample, including glass. Zero denotes background.
         // Two bytes per pixel, or four once a scene has more parts than that.
         const int size = scene.objects.size() < 65536 ? 2 : 4;
-        std::vector<char> ids(size_t(size) * w * w);
-        for (int y = 0; y < w; y++)
+        std::vector<char> ids(size_t(size) * w * rows);
+        for (int y = 0; y < rows; y++)
           for (int x = 0; x < w; x++) {
-            auto ray = lens.ray((x + .5f) / w, (y + .5f) / w, Samples{0, 0});
+            auto ray = lens.ray((x + .5f) / w, (y + .5f) / rows, Samples{0, 0});
             auto hit = scene.trace(ray);
             if (hit.id < 0)
               continue;
