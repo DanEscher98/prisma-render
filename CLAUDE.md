@@ -1,1 +1,31 @@
 @AGENTS.md
+
+## This is our fork
+
+- `origin` is our fork (`DanEscher98/prisma-render`): work here, on short branches from `dev`, and push only here, when asked. This wins over the repository named in AGENTS.md.
+- `upstream` is the original (`Mdx2025/prisma-render`): only to fetch their additions and fixes. Pushing to it is switched off.
+- To catch up: `git fetch upstream dev`, look at `dev..upstream/dev`, and merge on a `sync/...` branch in its own worktree. See "Merging their work".
+- Scene tools and previews stay in `~/workspace/DColinGrimoire`, mostly `.claude/skills/prisma-render/kit/`. Only the engine lives here.
+- Some of those tools use this folder's `./prisma` for whole square pictures. After a change of branch run `make build/studio`, without the 9:16 crop, so that the code and the program match.
+
+## Merging their work
+
+- Where both sides solved the same thing, compare the two and choose. Theirs is not better for being newer, nor ours for being ours. Taking a part, or leaving it out, is fine.
+- Run every suite. If in doubt, tests are not enough: draw the same scenes with both (`kit/preview.py`, `options.py`, stills of our real scenes) and look at them, and measure time and memory with `benchmarks/` and our scenes.
+- Our pictures must not change without a reason that is written down: compare a CPU frame byte for byte, and GPU with CPU.
+- Write a log for every merge and every approach that we take, change or refuse.
+
+## Logs (`devlog/`, not in git)
+
+- One file for each decision or experiment, in the main checkout also when the work is in a worktree: `~/workspace/prisma-render/devlog/$(date +%Y-%m-%dT%H%M)-topic.md`.
+- Sections, always with these names: `# Title`, `## Context`, `## Options`, `## Evidence` (commands, numbers, paths of pictures), `## Decision`, `## Why`, `## Revisit if`. Give the commits of both sides.
+- Never rewrite an old log: write a new one that names it. Look here before taking up something from upstream that we may have refused before.
+- Read them with `mdq` (jq for Markdown, in `~/.local/bin`), not whole: `for f in devlog/*.md; do echo "== $f"; mdq -o plain '# Decision' "$f"; done`. Also `'# Why'`, `'# Revisit'`, or `mdq '# Evidence | :-: * :-: *' FILE` for its tables.
+
+## Tests and previews run on this machine
+
+- While testing a scene, always render previews and option sheets here, so iterations stay quick and cheap. This is the default (`options.py` without `--on`).
+- Exception: what only the GPU can draw, such as smoke lit by lamps (`SMK2`) or light and materials in curved space (`"space"`). Then rent it, with small sizes and few frames.
+- For architecture, geometry, route, timing and how light bends in curved space, start with `kit/preview.py` (in DColinGrimoire): bare shapes and a map, no textures, no render. `--space` tries other curvatures, and the map shows the ways of the light.
+- Textures and light are another question: a few stills of the section in doubt (`options.py`).
+- The rented GPU is for the full render of a settled scene: `kit/render.sh --gpu`.
