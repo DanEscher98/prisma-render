@@ -42,6 +42,26 @@ installing Blender, running a browser or opening a 3D editor.
 - **Bring a scene from Blender.** Export a GLB and run
   `./prisma render room.glb --out out/room.png`. Textures, instances, lights
   and camera come along. Add a [sun, sky and haze](docs/import.md).
+- **Direct a product film.** In [Product campaigns](docs/campaign.md), let
+  a bottle land in silk, put foil on a jar or tilt a vessel of moving
+  liquid. Change the mass and inspect the actual contact in a browser.
+
+### Try a product campaign
+
+```sh
+make build/campaign
+./prisma campaign examples/campaign/wave.json --out out/tonic --frames 0,28,59 --inspect
+```
+
+Open `out/tonic/inspector.html` locally. Use **Contact** and **Lowest point**
+to compare three simulated loads. Remove `--frames` and choose a fresh
+directory for the full PNG sequence. [Ámbar](examples/campaign/amber.json)
+has two macro shots and a low-angle landing; its SVG label needs librsvg
+and Cairo. The optional [local editor](docs/studio-editor.md) can preview,
+adjust and package any of the three examples. [See the frames and
+measured landings](benchmarks/campaign/README.md).
+Already made a bottle with `./prisma product --bottle`?
+[Reuse its fitted profile and fill](docs/campaign.md#bring-a-fitted-studio-bottle).
 
 ### When to use Prisma, Blender or Three.js
 
@@ -127,6 +147,10 @@ pnpm --dir examples/compute install --frozen-lockfile --ignore-scripts
 ./prisma render examples/studio/dial.json --photo examples/studio/tabletop.json \
   --device gpu --width 512 --spp 16 --out out/dial-gpu.png
 ```
+
+For repeated edits, [reuse a WebGPU process](docs/compute.md#reuse-a-gpu-for-live-edits)
+in `live` or `mcp`. For CPU denoising or a mix of Fast and Photoreal,
+see the [optional Studio builds](docs/setup.md#optional-studio-builds).
 
 Choose **GPU** to require hardware, or **Auto** to allow CPU fallback.
 In the [editor](docs/studio-editor.md), choose **Full HD** to compose a

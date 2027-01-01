@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add [GPU process reuse](docs/compute.md#reuse-a-gpu-for-live-edits)
+  for explicit Photoreal renders in JSONL and MCP sessions. Retry once only
+  after a confirmed device loss before submission. Add [optional AVX2
+  denoising and mixed GCC training](docs/setup.md#optional-studio-builds).
+- Add [Product campaigns](docs/campaign.md), an opt-in CPU renderer for
+  product films. Couple one rigid load to an elastic sling, animate a
+  meniscus or confined particles, and combine glass, textile, foil and
+  printed finishes with timed cameras and light paths. Include three
+  editable examples, an offline WebGL inspector with independent mass
+  simulations, motion and image diagnostics, replay comparison, local
+  editor controls and an opt-in `prisma_campaign` MCP tool. Adapt
+  a fitted Studio bottle to an editable film with `--from-bottle`.
+  [Generate a swatch book](benchmarks/campaign/README.md#change-one-setting-at-a-time)
+  with separate textile and lighting series and a shared control.
 - Add `make setup` (Python 3.11 in `.venv`), a `Dockerfile`, `make quick` and the use of
   `ccache` when it is installed. See [setup](docs/setup.md).
 - Add [kept films](docs/incremental.md): `--film DIR` traces only the pixels that a

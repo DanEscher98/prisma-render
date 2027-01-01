@@ -1,7 +1,8 @@
 """Prisma Studio. One-shot actions and a transactional JSON Lines editing session."""
 
 import argparse
-from contextlib import suppress
+from contextlib import closing, nullcontext, suppress
+from functools import partial
 from hashlib import sha256
 from statistics import median
 import json
@@ -150,9 +151,12 @@ def isolated_boxes(boxes, tolerance):
 
 
 class Session:
-    def __init__(self, worker, folder=None):
+    stills = None
+
+    def __init__(self, worker, folder=None, *, stills=None):
         """`folder` is where "import" looks; None keeps documents off the disk."""
         self.worker = worker
+        self.stills = stills
         self.folder = folder
         self.time = 0
 
@@ -384,6 +388,13 @@ class Session:
         camera = [*(self.model.camera if view is None else view), *vapor]
         start = now()
 
+        stills = self.stills
+        if stills is not None and not (extra and mode == "gpu" and not profile):
+            # A profiled or automatic render must not inherit a hot process
+            # or compete with one left behind by a previous explicit render.
+            stills.close()
+            stills = None
+
         def gpu_render():
             if extra:
                 device.check_memory(w, opts["photo"], linear, True, height=h)
@@ -405,7 +416,9 @@ class Session:
                 Path(folder).parent.mkdir(parents=True, exist_ok=True)
                 args.extend(["--progressive", folder])
             size = w*h*device.stride(opts["photo"], linear) if extra else 0
-            if size > device.STREAM_BYTES:
+            if stills is not None:
+                body, meta = stills.push(packet, size, w, h, spp, allow)
+            elif size > device.STREAM_BYTES:
                 stream = device.PhotoStream(w, spp, 1, allow, h, profile)
                 try:
                     body, meta = stream.push(packet, size)
@@ -487,8 +500,12 @@ class Session:
             choice = device.Choice("gpu")
             mode = "gpu"
         else:
+            probe_options = {}
+            if stills is not None:
+                expected = w * h * device.stride(opts["photo"], linear)
+                probe_options["probe"] = lambda: stills.probe(w, h, spp, expected, allow)
             choice = device.select(mode, w, spp, height=h, unsupported=unsupported, allow_software=allow,
-                                   photoreal=bool(extra))
+                                   photoreal=bool(extra), **probe_options)
         if not extra and choice.device == "gpu":
             depth = 1  # Fast WebGPU has one reflected split.
 
@@ -557,6 +574,10 @@ class Session:
 
     def animate(self, opts, *, pilot=None):
         begin = now()
+        # A take creates its own stream. Do not reserve a second device
+        # or keep the old still-image buffers while rendering the sequence.
+        if self.stills is not None:
+            self.stills.close()
         fields(opts, "out photo start end fps width spp",
                "height profile resident shutter slices workers camera vapor device allow_software resume shard shards temporal vertex_history auto_profile")
         profiling = opts.get("profile", False)
@@ -866,6 +887,8 @@ def main():
     import author
 
     jobs.add_parser("devices", help="check the optional WebGPU adapter without rendering")
+    from campaign import commands
+    commands(jobs)
     author.commands(jobs)
     p = jobs.add_parser("batch", allow_abbrev=False, help="many Photoreal pictures on one GPU process")
     p.add_argument("list", metavar="LIST.json", help='{"photo": settings or file, "frames": [{"scene", "out", "smoke"?}, ...]}')
@@ -895,6 +918,8 @@ def main():
         p.add_argument("scene")
         if name == "live":
             p.add_argument("--sessions", action="store_true", help="use versioned document JSON Lines")
+            p.add_argument("--reuse-gpu", action="store_true",
+                           help="keep one WebGPU process for explicit Photoreal GPU requests")
         if name == "diff":
             p.add_argument("other")
         if name == "set":
@@ -982,6 +1007,10 @@ def main():
             for key in ("width", "spp", "workers", "depth"):
                 p.add_argument("--" + key, type=int)
     args = parser.parse_args()
+    if args.job == "campaign":
+        from campaign import execute
+        output(ok=True, **execute(args, ROOT / "build/campaign"))
+        return
     binary = ROOT / "build/studio"
     if args.job == "devices":
         adapter = device.probe_adapter()
@@ -999,6 +1028,13 @@ def main():
         import batch
 
         sys.exit(batch.run(args, binary, output, ERRORS))
+    reuse = args.job in ("live", "mcp") and (
+        args.reuse_gpu or os.environ.get("PRISMA_WEBGPU_STILLS") == "1"
+    )
+    cache = closing(device.StillStream()) if reuse else nullcontext()
+    if args.job == "mcp" and reuse:
+        with cache as stills:
+            return author.run(args, binary, partial(Session, stills=stills))
     if args.job in author.COMMANDS:
         return author.run(args, binary, Session)
     folder = Path(args.scene).parent
@@ -1012,8 +1048,8 @@ def main():
         data = document(args.scene)
     with subprocess.Popen(
         [binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE
-    ) as worker:
-        session = Session(worker, folder)
+    ) as worker, cache as stills:
+        session = Session(worker, folder, stills=stills)
         job = args.job
         docs = None
         if job == "live" and args.sessions:
