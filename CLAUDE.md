@@ -8,19 +8,28 @@
 - Scene tools and previews stay in `~/workspace/DColinGrimoire`, mostly `.claude/skills/prisma-render/kit/`. Only the engine lives here.
 - Some of those tools use this folder's `./prisma` for whole square pictures. After a change of branch run `make build/studio`, without the 9:16 crop, so that the code and the program match.
 
+## First task of the day: upstream first
+
+Before the first task of each day, catch up with upstream, so that we do not drift apart. A question that changes nothing can be answered at once.
+
+1. Done today already? `grep -h "^# $(date +%F)T.* upstream" ~/workspace/prisma-render/devlog/*.md`. If there is an entry, go on with the task. If there is a `sync/` branch of today without an entry, the merge is still under way: finish it, or ask the session that has it.
+2. Save what the user asked for as a plan, before anything else: `~/workspace/prisma-render/.claude/plans/$(date +%F)-topic.md`, with their own words, the goal, the steps and how to check it. Tell the user that it is saved and that upstream comes first.
+3. Reconcile as in "Merging their work". If there is nothing new, write an entry of one line and go on.
+4. When `dev` is in order with upstream (merged, or refused with the reason in the log), read the plan again, correct what the merge changed, and implement it in its own worktree from the new `dev`.
+
 ## Merging their work
 
 - Where both sides solved the same thing, compare the two and choose. Theirs is not better for being newer, nor ours for being ours. Taking a part, or leaving it out, is fine.
 - Run every suite. If in doubt, tests are not enough: draw the same scenes with both (`kit/preview.py`, `options.py`, stills of our real scenes) and look at them, and measure time and memory with `benchmarks/` and our scenes.
 - Our pictures must not change without a reason that is written down: compare a CPU frame byte for byte, and GPU with CPU.
-- Write a log for every merge and every approach that we take, change or refuse.
+- Write a log entry for every merge and every approach that we take, change or refuse.
 
 ## Logs (`devlog/`, not in git)
 
-- One file for each decision or experiment, in the main checkout also when the work is in a worktree: `~/workspace/prisma-render/devlog/$(date +%Y-%m-%dT%H%M)-topic.md`.
-- Sections, always with these names: `# Title`, `## Context`, `## Options`, `## Evidence` (commands, numbers, paths of pictures), `## Decision`, `## Why`, `## Revisit if`. Give the commits of both sides.
-- Never rewrite an old log: write a new one that names it. Look here before taking up something from upstream that we may have refused before.
-- Read them with `mdq` (jq for Markdown, in `~/.local/bin`), not whole: `for f in devlog/*.md; do echo "== $f"; mdq -o plain '# Decision' "$f"; done`. Also `'# Why'`, `'# Revisit'`, or `mdq '# Evidence | :-: * :-: *' FILE` for its tables.
+- One file for two weeks, named after its first day: `~/workspace/prisma-render/devlog/2027-01-01.md`. Always in the main checkout, also when the work is in a worktree. Add to the end of the newest file. If that one began 14 or more days ago, start a new file with the date of today.
+- One entry for each decision or experiment: `# 2027-01-01T1204 upstream: what it is about` (time from `date +%Y-%m-%dT%H%M`; the daily catch-up always starts with `upstream`). Under it, always with these names: `## Context`, `## Options`, `## Evidence` (commands, numbers, paths of pictures), `## Decision: topic`, `## Why: topic`, `## Revisit: topic`. The topic in the title shows what an answer belongs to. Give the commits of both sides.
+- Never change an old entry: write a new one that names it. Look here before taking up something from upstream that we may have refused before.
+- Read them with `mdq` (jq for Markdown, in `~/.local/bin`), not whole: `grep -h '^# ' devlog/*.md` lists the entries, `mdq '# Decision' FILE` shows every decision, `mdq '# denoiser | # Why' FILE` one part of one entry, `mdq '# denoiser | :-: * :-: *' FILE` its tables.
 
 ## Tests and previews run on this machine
 
