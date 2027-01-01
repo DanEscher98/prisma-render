@@ -8,6 +8,15 @@
 - Scene tools and previews stay in `~/workspace/DColinGrimoire`, mostly `.claude/skills/prisma-render/kit/`. Only the engine lives here.
 - Some of those tools use this folder's `./prisma` for whole square pictures. After a change of branch run `make build/studio`, without the 9:16 crop, so that the code and the program match.
 
+## First task of the day: upstream first
+
+Before the first task of each day, catch up with upstream, so that we do not drift apart. A question that changes nothing can be answered at once.
+
+1. Done today already? `ls ~/workspace/prisma-render/devlog/$(date +%F)*-upstream.md`. If there is one, go on with the task. If there is a `sync/` branch of today without a log, the merge is still under way: finish it, or ask the session that has it.
+2. Save what the user asked for as a plan, before anything else: `~/workspace/prisma-render/.claude/plans/$(date +%F)-topic.md`, with their own words, the goal, the steps and how to check it. Tell the user that it is saved and that upstream comes first.
+3. Reconcile as in "Merging their work". If there is nothing new, write a log of one line and go on.
+4. When `dev` is in order with upstream (merged, or refused with the reason in the log), read the plan again, correct what the merge changed, and implement it in its own worktree from the new `dev`.
+
 ## Merging their work
 
 - Where both sides solved the same thing, compare the two and choose. Theirs is not better for being newer, nor ours for being ours. Taking a part, or leaving it out, is fine.
