@@ -73,6 +73,7 @@ struct PhotoSet {
   std::optional<Sky> sun;
   FloorGuide guide;
   Haze haze;
+  Space space;
   Smoke smoke; // from $PRISMA_SMOKE, empty otherwise
   Glowing glowing, moving; // of the set, and of the movers
   int reusePilot = 4, reuseGrow = 4;
@@ -194,6 +195,26 @@ struct PhotoSet {
       haze.puffs.push_back({p, radius, extinction});
       haze.box.lo = vmin(haze.box.lo, p - V(radius));
       haze.box.hi = vmax(haze.box.hi, p + V(radius));
+    }
+    auto whole = [&](const std::string &key, float high) {
+      const float value = r.option(key, 0, 0, high);
+      if (value != int(value))
+        throw std::invalid_argument("expected an integer " + key);
+      return int(value);
+    };
+    auto place = [&](const std::string &key) {
+      auto coord = [&](const char *k) { return .01f * r.option(key + k, 0, -1000000, 1000000); };
+      const float x = coord("x"), y = coord("y"), z = coord("z");
+      return V(x, y, z);
+    };
+    space.model = whole("space", 2);
+    space.center = place("space_");
+    space.radius = .01f * r.option("space_r", 100, 1, 1000000);
+    for (int i = 0, n = whole("lumps", 12); i < n; ++i) {
+      const std::string key = "lump" + std::to_string(i) + "_";
+      const V center = place(key);
+      const float radius = .01f * r.option(key + "r", 100, 1, 1000000);
+      space.lumps.push_back({center, radius, r.option(key + "s", 0, -4, 4)});
     }
     if (!scene.skins.empty()) {
       glowing.collect(scene, false);

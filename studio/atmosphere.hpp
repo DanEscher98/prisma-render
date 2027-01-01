@@ -110,6 +110,21 @@ struct Sky {
 // Dust in the air of the scene: a homogeneous medium in a box. Every segment
 // gathers light at one point inside it, which draws light shafts cleanly, and
 // a share of the paths also scatters there for the higher orders.
+// Curved space over the flat coordinates of the scene: lengths are multiplied by exp(phi), angles stay. Light takes the
+// shortest way, which bends by the part of grad(phi) across it. Only the GPU follows it (bend() in photo.wgsl).
+struct Space {
+  // Around `center`, in `radius` (world units): 1 is hyperbolic (Poincare's ball), phi = log(2 / (1 - r2 / R2)),
+  // and 2 spherical (stereographic), phi = log(2 / (1 + r2 / R2)).
+  int model = 0;
+  V center;
+  float radius = 1;
+  struct Lump { // phi = strength * (1 - r2 / radius2)^3 inside, and exactly 0 outside
+    V center;
+    float radius, strength;
+  };
+  std::vector<Lump> lumps;
+  explicit operator bool() const { return model || !lumps.empty(); }
+};
 struct Haze {
   float density = 0; // extinction per scene unit
   V color{1};

@@ -1026,7 +1026,8 @@ fn guidedPdf(cone: vec4f, d: vec3f, other: f32) -> f32 {
 }
 fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f) -> vec3f {
   var total = vec3f(0);
-  let count = select(2u,5u,(flags() & (512u|1024u|8192u)) != 0u);
+  let curved = (flags() & 524288u) != 0u;
+  let count = select(2u,select(5u,3u,curved),(flags() & (512u|1024u|8192u)) != 0u); // curved: no aim at what is near
   for (var k = 0u; k < count; k++) {
     var q: LightRay;
     if (k == 0u) {
@@ -1078,7 +1079,7 @@ fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f
       }
     }
     if (q.pdf <= 0 || !faces(g,bsdf,q.d,fog)) { continue; }
-    let shadow = Ray(o,q.d);
+    var shadow = Ray(o,q.d);
     if (plane(shadow).t < q.t || intersect(shadow,q.t,true,s.depth).id != miss ||
         emitter(shadow,q.t-eps).id != miss) { continue; }
     var f: Scatter;
@@ -1090,7 +1091,7 @@ fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f
       f.pdf = guidedPdf(cone,q.d,f.pdf);
     }
     if (f.pdf <= 0) { continue; }
-    if (k == 1u) { q.rgb = sky(q.d).value; }
+    if (k == 1u) { q.rgb = sky(shadow.d).value; }
     if ((flags() & 2048u) != 0u) {
       let span = fogSpan(shadow,q.t);
       q.rgb *= exp(-fogOptical(shadow,span));
@@ -1244,6 +1245,11 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
   var level = 0u;
   for (var depth = 0u; depth <= scene[BOUNCES]; depth++) {
     let s = pathSamples(pixel,step,depth);
+    // In curved space (curved.wgsl) `ray` becomes its last straight piece, which arrives in another direction.
+    let curved = (flags() & 524288u) != 0u;
+    let launch = ray.d;
+    var arrive = ray.d;
+    var run = 0.0; // the length before that piece
     let ground = plane(ray);
     let h = intersect(ray,ground.t,false,s.depth);
     var light = Emitter(min(h.t,ground.t),0,miss);
@@ -1251,7 +1257,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       light = emitter(ray,light.t);
     }
     let t = light.t;
-    if (depth == 0u) { first = t; }
+    if (depth == 0u) { first = t+run; }
     if (level > 0u) {
       if ((flags() & 64u) != 0u) {
         let slot = scene[57u]+8u*layers[level-1u];
@@ -1345,7 +1351,8 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
     if (light.id != miss || t >= 1e14) {
       var seen = Sky(vec3f(0),light.pdf);
       if (light.id != miss) { seen.value = panel(light.id).rgb; } else { seen = sky(ray.d); }
-      if (light.id == miss && (flags() & 512u) != 0u) {
+      if (curved) { seen.pdf = sky(launch).pdf; } // the chance that an aimed ray starts this way
+      if (light.id == miss && (flags() & 512u) != 0u && !(curved && prev > 0)) { // curved: only aimed rays count it
         let j = scene[60u];
         if (fixedDot(ray.d,loadVec(j)) >= scalar(j+3u)) {
           result += weight*loadVec(j+4u)*select(1.0,mis(prev,1/scalar(j+7u)),prev > 0);
@@ -1356,8 +1363,9 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       break;
     }
     if (depth == scene[BOUNCES]) { break; }
-    weight *= exp(-medium.xyz*t);
+    weight *= exp(-medium.xyz*(t+run));
     let p = ray.o+fixedV(ray.d*t);
+    if (curved) { ray.d = arrive; }
     var g = ground.n;
     var axis = vec3f(1,0,0);
     var surface: Surface;
@@ -1457,7 +1465,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
         let skin = scene[52u]+47u*slot;
         if (scalar(skin+46u) > 0) {
           let lightPdf = glowPdf(skin,t,fixedDot(g,ray.d));
-          result += weight*emission(skin,interpolatedUv(h))*select(1.0,mis(prev,lightPdf),prev > 0);
+          result += weight*emission(skin,interpolatedUv(h))*select(1.0,mis(prev,lightPdf),prev > 0 && !curved);
         }
       }
       surface = applyTexture(slot,input.ink,input.n,local,axes);

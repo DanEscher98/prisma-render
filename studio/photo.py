@@ -118,6 +118,27 @@ def haze(value):
         yield from (f"puff{i}_d", number(puff["density"], .0001, 1000))
 
 
+def space(value):
+    """Curved space: a ball of constant curvature, lumps of it, or both. Millimetres, as the scene."""
+    fields(value, "", "model center radius lumps")
+    lumps = value.get("lumps", [])
+    require("model" in value or lumps, "space needs a model or lumps")
+    require(isinstance(lumps, list) and len(lumps) <= 12, "expected at most twelve lumps")
+    if "model" in value:
+        require(value["model"] in ("ball", "sphere"), "space model must be ball or sphere")
+        yield from ("space", 1 if value["model"] == "ball" else 2)
+        yield from ("space_r", number(value.get("radius"), 1, 1000000))
+        for axis, x in zip("xyz", vector(value.get("center", [0, 0, 0]), 3, -1000000, 1000000)):
+            yield from ("space_" + axis, x)
+    yield from ("lumps", len(lumps))
+    for i, lump in enumerate(lumps):
+        fields(lump, "center radius strength")
+        for axis, x in zip("xyz", vector(lump["center"], 3, -1000000, 1000000)):
+            yield from (f"lump{i}_{axis}", x)
+        yield from (f"lump{i}_r", number(lump["radius"], 1, 1000000))
+        yield from (f"lump{i}_s", number(lump["strength"], -4, 4))
+
+
 def neural():
     """Whether Open Image Denoise is installed for the worker to load."""
     chosen = os.environ.get("PRISMA_OIDN")
@@ -148,7 +169,7 @@ def settings(options, materials, imported=None):
         options,
         "",
         " ".join(EXTENSIONS)
-        + " films scattering sky haze hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
+        + " films scattering sky haze space hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
     )
     env = asset(options["hdri"]) if "hdri" in options else "-"
     lights = options.get("lights", [])
@@ -236,3 +257,5 @@ def settings(options, materials, imported=None):
         yield from sky(options["sky"])
     if "haze" in options:
         yield from haze(options["haze"])
+    if "space" in options:
+        yield from space(options["space"])

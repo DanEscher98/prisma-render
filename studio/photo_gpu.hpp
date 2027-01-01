@@ -150,7 +150,7 @@ struct PhotoPacket {
                            uint32_t(world.instanced()) << 12 | uint32_t(!set.glowing.panels.empty()) << 13 |
                            uint32_t(bool(set.bands)) << 14 | uint32_t(!set.guide.cells.empty()) << 15 |
                            uint32_t(set.noise > 0) << 16 | uint32_t(set.hidePanels) << 17 |
-                           uint32_t(bool(set.smoke)) << 18;
+                           uint32_t(bool(set.smoke)) << 18 | uint32_t(bool(set.space)) << 19;
     if (set.energy || set.metalEdge || flags || set.seed) {
       uint4(flags, set.seed, 0, std::bit_cast<uint32_t>(set.metalEdge));
       if (imported || set.sampleClamp != 10 || flags >= 64) {
@@ -162,10 +162,21 @@ struct PhotoPacket {
           words.resize(72);
           words[68] = std::bit_cast<uint32_t>(set.noise);
           words[69] = uint32_t(set.edgeSamples);
-        } else if (set.smoke)
+        } else if (set.smoke || set.space)
           words.resize(72);
         else if (flags & (8192u | 16384u | 32768u))
           words.resize(68);
+        if (set.space) {
+          if (set.smoke || set.haze || !set.boxes.empty() || !set.scene.lamps.empty())
+            throw std::invalid_argument("curved space has no lamps, panels (\"lights\": []), haze or smoke yet");
+          words[71] = offset();
+          uint4(uint32_t(set.space.model), uint32_t(set.space.lumps.size()));
+          put(set.space.center, set.space.radius);
+          for (const auto &l : set.space.lumps) {
+            put(l.center, l.radius);
+            put(V(l.strength));
+          }
+        }
         if (set.smoke) {
           const auto &smoke = set.smoke;
           words[70] = offset();

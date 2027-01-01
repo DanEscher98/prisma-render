@@ -93,6 +93,8 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
     set = std::make_unique<PhotoSet>(scene, r);
     if (set->smoke.lit)
       throw std::invalid_argument("smoke that the renderer lights (SMK2) needs the GPU");
+    if (set->space)
+      throw std::invalid_argument("curved space needs the GPU");
   } else
     r.end();
   Lens lens =

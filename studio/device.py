@@ -69,7 +69,7 @@ def unsupported_photo(options, extensions, imported=None):
     # The packet builder checks imported skins, lights and instancing: the
     # container format alone cannot tell us whether the model is supported.
     supported = {'tonemap', 'glare', 'blue_noise', 'seed', 'energy', 'metal_edge', 'detail', 'oidn', 'sample_clamp',
-                 'glass_rough', 'hide_panels', 'noise', 'edge_samples', 'micro_levels', 'caustics', 'abbe', 'dispersion', 'films', 'scattering', 'nested_media', 'sky', 'haze'}
+                 'glass_rough', 'hide_panels', 'noise', 'edge_samples', 'micro_levels', 'caustics', 'abbe', 'dispersion', 'films', 'scattering', 'nested_media', 'sky', 'haze', 'space'}
     unknown = sorted(options.keys() & (extensions.keys() | {'sky', 'haze', 'films', 'scattering'}) - supported)
     return 'Photoreal GPU does not support: ' + ', '.join(unknown) if unknown else ''
 

@@ -36,6 +36,28 @@ export function variant(code, stack, constants, crop) {
     const ordered = readFileSync(new URL('ordered.wgsl', import.meta.url), 'utf8');
     code = `${code.slice(0, at+1)}const STACK = ${stack}u;\n${ordered}${code.slice(end+3)}`;
   }
+  if (constants.packetFlags & 524288) { // curved space: every search of a ray follows its way
+    const swap = (from, to) => {
+      if (code.split(from).length !== 2) throw Error(`not found in photo.wgsl: ${from}`);
+      code = code.replace(from, () => to);
+    };
+    swap(`    let ground = plane(ray);
+    let h = intersect(ray,ground.t,false,s.depth);
+`, `    let way = follow(ray,s.depth,false);
+    ray = way.ray;
+    arrive = way.d;
+    run = way.run;
+    let ground = way.ground;
+    let h = way.hit;
+`);
+    swap(`    if (plane(shadow).t < q.t || intersect(shadow,q.t,true,s.depth).id != miss ||
+        emitter(shadow,q.t-eps).id != miss) { continue; }
+`, `    let way = follow(shadow,s.depth,true);
+    if (way.ground.t < 1e14 || way.hit.id != miss) { continue; }
+    shadow = Ray(o,way.d);
+`);
+    code += readFileSync(new URL('curved.wgsl', import.meta.url), 'utf8');
+  }
   for (const [name, value] of Object.entries(constants)) {
     const line = RegExp(`override ${name}: (\\w+) = \\w+;`);
     if (!line.test(code)) throw Error(`override ${name} not found in photo.wgsl`);

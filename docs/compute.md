@@ -343,6 +343,25 @@ Measured on an NVIDIA A10 (Vulkan, driver 620.70.10), median time of the compute
 
 The middle column also held two changes that had no effect and were dropped. The shader compiles in 2.2 s, 7.5 s before.
 
+### Curved space
+
+```json
+{"space": {"lumps": [{"center": [0, 1200, -7500], "radius": 2600, "strength": 0.5}]}, "sky": true, "lights": [], "floor_radius": 0}
+```
+
+With `space` in the photo settings, light takes the shortest way through a space that is not flat. The scene keeps its coordinates; lengths are
+multiplied by exp(φ) and angles stay, so materials behave as always. Millimetres:
+
+- `lumps`: up to twelve balls of curved space, with φ = `strength` × (1 − r²/`radius`²)³ inside and nothing outside. 0.15 bends the view
+  gently, 0.5 shows things several times, a negative value spreads them. The range is −4 to 4.
+- `model`: `"ball"` (hyperbolic, Poincaré's ball) or `"sphere"`, with a `center` and a `radius`. A way that leaves the ball ends in the sky.
+
+Each ray becomes a chain of straight pieces ([curved.wgsl](../examples/compute/curved.wgsl)), only as many as the bend needs. Only the GPU
+does it. Light comes from `sky` or `hdri`, aimed at as in flat space; the sun's own light ignores that a lump can focus it. Glowing
+surfaces count when a path happens to meet them, so small ones are noisy. Panels, lamps, haze, smoke and the resident film are refused.
+On the A10, a street of 254,000 triangles at 405 × 720 and 32 samples took about 2.4 s with two lumps of 1.2.
+`tests/check_space.py` compares a hyperbolic ball with its exact solution.
+
 ### Shutter integration
 
 ```sh

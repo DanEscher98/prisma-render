@@ -78,6 +78,7 @@ export async function runResident({ device, usage, mode, profile, meta, code, wi
     if (bytes.length < 208 || bytes.readUInt32LE(8) <= 48)
       throw Error('Incomplete resident Photoreal packet');
     const flags = bytes.readUInt32LE(192);
+    if (flags & 524288) throw Error('Resident film has no curved space');
     if (!(flags & 2) || (flags & 16))
       throw Error('Resident film needs denoiser guides and no cutouts');
     const signature = features(bytes,flags);
