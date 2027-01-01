@@ -122,6 +122,11 @@ def rotate(q, p):
     return mul(mul(q, [*p, 0]), [-q[0], -q[1], -q[2], q[3]])[:3]
 
 
+def turn(camera):
+    """Roll in degrees, clockwise as the operator sees it, and the shift right and up, in picture heights."""
+    return [number(camera.get("roll", 0), -360, 360), *vector(camera.get("shift", [0, 0]), 2, -10, 10)]
+
+
 def aim(eye, target):
     """An eye that can see the target with a horizon."""
     require(math.dist(eye, target) > 0.01, "the camera is at its own target")
@@ -278,7 +283,7 @@ class Model:
             ).encode()
         )
         camera = data["camera"]
-        fields(camera, "eye target fov")
+        fields(camera, "eye target fov", "roll shift")
         eye = vector(camera["eye"])
         target = vector(camera["target"])
         eye = aim(eye, target)
@@ -288,6 +293,7 @@ class Model:
             *vector(data.get("background", [0.15, 0.16, 0.17]), 3, 0, 1),
             number(camera["fov"], 1, 150),
             number(data.get("light", 0), -360, 360),
+            *turn(camera),
         ]
         palette = data["materials"]
         require(

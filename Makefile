@@ -275,6 +275,10 @@ check-incremental: build/studio
 	python3 tests/check_incremental.py
 # === /kept-films ===
 
+.PHONY: check-camera
+check-camera: build/studio
+	python3 tests/check_camera.py
+
 build/test-transport: tests/transport.cpp $(wildcard studio/*.hpp studio/vendor/*.h) $(HEADERS) | build
 	$(CXX) $(CXXFLAGS) -Iinclude -pthread $< -o $@ -ldl
 

@@ -169,7 +169,7 @@ def settings(options, materials, imported=None):
         options,
         "",
         " ".join(EXTENSIONS)
-        + " films scattering sky haze space hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
+        + " films scattering shadow_only sky haze space hdri rotation gain lights floor floor_radius floor_rough sweep marble focal_mm f_stop focus_mm ev bounces textures denoise",
     )
     env = asset(options["hdri"]) if "hdri" in options else "-"
     lights = options.get("lights", [])
@@ -234,6 +234,14 @@ def settings(options, materials, imported=None):
                 yield from (f"attenuation{i}", number(params["attenuation_mm"], .001, 100000))
             yield from (f"scatter{i}", number(params["distance_mm"], 0.001, 100000))
             yield from (f"forward{i}", number(params.get("forward", 0), -0.95, 0.95))
+    hidden = options.get("shadow_only", [])
+    require(isinstance(hidden, list) and all(isinstance(name, str) for name in hidden),
+            "shadow_only expects a list of materials")
+    unknown = [name for name in hidden if name not in materials]
+    require(not unknown, f"shadow_only: no material {', '.join(unknown[:3])}; the scene has {', '.join(list(materials)[:40])}")
+    for i, name in enumerate(materials):
+        if name in hidden:
+            yield from (f"unseen{i}", 1)
     require(not ("abbe" in options and options.get("dispersion")), "choose abbe or dispersion")
     for key, (name, *limits) in EXTENSIONS.items():
         if key not in options:

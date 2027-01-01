@@ -118,7 +118,7 @@ fn mergeFilm(@builtin(global_invocation_id) thread: vec3u) {
   let film = (loadVec(RIGHT)*((2*u-1)*aspect)+loadVec(UP)*(1-2*v))*scalar(FORWARD+3u);
   let ray = Ray(loadVec(EYE),unit(loadVec(FORWARD)+film));
   let floorHit = plane(ray);
-  let h = closest(ray,floorHit.t,false);
+  let h = intersect(ray,floorHit.t,false,0u);
   var normal = select(floorHit.n,vec3f(0,0,1),floorHit.t>=1e14);
   var obj = miss;
   if (h.id != miss) {

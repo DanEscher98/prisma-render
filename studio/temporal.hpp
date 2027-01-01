@@ -61,7 +61,7 @@ public:
         Ray ray = guide.ray((x + .5f) / w, (y + .5f) / rows, {0, 0});
         V g;
         const float ground = set.plane(ray, &g);
-        auto h = set.scene.trace(*set.world, ray, ground, 0);
+        auto h = set.firstHit(ray, ground);
         const float t = min(ground, h.t);
         // Never borrow a moving sky, an offscreen point, or a previous
         // object's shade. A clear floor is a stationary world-space receiver.

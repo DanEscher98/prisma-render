@@ -66,10 +66,23 @@ static Vapor vaporSettings(Reader &r) {
   return config;
 }
 
-// The denoiser guide is a pinhole, so its edges ignore the aperture.
-static Lens pinhole(const PhotoSet &set, V eye, V target, float fov) {
-  return {eye, target, set.focal ? 2 * atanf(18 / set.focal) * 180 / pi : fov};
-}
+// The camera and Fast's studio, as every render command names them (Model.camera).
+struct View {
+  V eye, target, back;
+  float fov, light, roll;
+  V shift;
+  explicit View(Reader &r)
+      : eye(r.vec() * .01f), target(r.vec() * .01f), back(r.vec()), fov(r.number()), light(r.number()),
+        roll(r.number()) {
+    shift.x = r.number();
+    shift.y = r.number();
+  }
+  Lens turned(const Lens &lens) const { return lens.turned(roll, shift.x, shift.y); }
+  // The denoiser guide is a pinhole, so its edges ignore the aperture.
+  Lens pinhole(const PhotoSet &set) const {
+    return turned({eye, target, set.focal ? 2 * atanf(18 / set.focal) * 180 / pi : fov});
+  }
+};
 
 static void sendLinear(const Frame &frame) {
   static_assert(sizeof(V) == 12);
@@ -85,8 +98,7 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
   const int rows = height ? height : w;
   if (!photographic && rows > 4096)
     throw std::invalid_argument("invalid Fast image height");
-  V eye = r.vec(), target = r.vec(), bg = r.vec();
-  float fov = r.number(), light = r.number();
+  const View view(r);
   auto vapor = vaporSettings(r);
   std::unique_ptr<PhotoSet> set;
   if (photographic) {
@@ -97,14 +109,13 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
       throw std::invalid_argument("curved space needs the GPU");
   } else
     r.end();
-  Lens lens =
-      set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
-  lens = lens.framed(w, rows);
+  const Lens lens = view.turned(set ? set->camera(view.eye, view.target, view.fov)
+                                    : Lens(view.eye, view.target, view.fov)).framed(w, rows);
   workers = workers ? workers : defaultWorkers();
   Frame frame;
   std::vector<float> alpha; // one value per pixel, 0..1; empty unless requested
   if (set) {
-    const Lens guide = pinhole(*set, eye * .01f, target * .01f, fov).framed(w, rows);
+    const Lens guide = view.pinhole(*set).framed(w, rows);
     std::optional<Film> single;
     auto &film = shutter ? *shutter : single;
     if (!film)
@@ -129,7 +140,7 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
       profile.temporal = millis(start);
     }
   } else {
-    Lighting studio(scene, bg, light);
+    Lighting studio(scene, view.back, view.light);
     frame = integrate(w, spp, workers, [&](int x, int y, const Samples &s) {
       return studio.shade(lens.ray((x + s.at(0)) / w, (y + s.at(1)) / rows, s), s, depth, vapor);
     }, 0, 0, rows);
@@ -158,8 +169,10 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
 }
 
 static void gpu(const Scene &scene, Reader &r) {
-  V eye = r.vec() * .01f, target = r.vec() * .01f, bg = r.vec();
-  float fov = r.number(), angle = r.number();
+  const View view(r);
+  const auto [eye, target, bg, fov, angle, roll, shift] = view;
+  if (roll != 0 || shift.x != 0 || shift.y != 0)
+    throw std::invalid_argument("Fast GPU has no camera roll or shift");
   auto vapor = vaporSettings(r);
   r.end();
   Lighting set(scene, bg, angle);
@@ -230,13 +243,10 @@ static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adapti
   } else
     film.ingest(std::cin, w, rows, spp, linear, guides, adaptive, slices);
   profile = {0, millis(start)};
-  V eye = r.vec() * .01f, target = r.vec() * .01f;
-  (void)r.vec();
-  float fov = r.number();
-  (void)r.number();
+  const View view(r);
   (void)vaporSettings(r);
   PhotoSet set(scene, r);
-  const auto guide = pinhole(set, eye, target, fov).framed(w, rows);
+  const auto guide = view.pinhole(set).framed(w, rows);
   if (resolved) {
     if (spp == 1 || !set.denoise || !set.detail || set.neural)
       throw std::invalid_argument("incompatible resolved film");
@@ -261,15 +271,12 @@ static void photoDevelop(const Scene &scene, Reader &r, bool guides, bool adapti
 }
 
 static void photoGpu(const Scene &scene, Reader &r) {
-  V eye = r.vec() * .01f, target = r.vec() * .01f;
-  (void)r.vec(); // Fast backdrop, unused by PhotoSet.
-  float fov = r.number();
-  (void)r.number(); // Fast light angle.
+  const View view(r);
   auto vapor = vaporSettings(r);
   PhotoSet set(scene, r);
   if (set.neural)
     Oidn::shared();
-  PhotoPacket packet(set, eye, target, fov, vapor);
+  PhotoPacket packet(set, view.eye, view.target, view.fov, vapor, view.roll, view.shift);
   auto n = packet.words.size() * sizeof(uint32_t);
   std::cout << "data " << n << '\n';
   std::cout.write(reinterpret_cast<const char *>(packet.words.data()), n);
@@ -418,6 +425,8 @@ int main() {
         int w = r.count(1024);
         V eye = r.vec(), target = r.vec();
         Lens lens(eye * .01f, target * .01f, r.number());
+        const float roll = r.number(), x = r.number(), y = r.number();
+        lens = lens.turned(roll, x, y);
         r.end();
         const int rows = height ? height : w;
         if (w < 1 || rows > 1024)

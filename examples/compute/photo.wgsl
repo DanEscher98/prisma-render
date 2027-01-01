@@ -452,12 +452,20 @@ fn imageSample(desc: u32, uv: vec2f, colour: bool) -> vec4f {
 }
 var<private> cutoutKey: u32;
 fn intersect(ray: Ray, limit: f32, anyHit: bool, depth: u32) -> Hit {
-  if ((flags()&16u) == 0u) { return closest(ray,limit,anyHit); }
+  // The camera looks through what only casts shadows (flag 1048576).
+  let looks = (flags()&1048576u) != 0u && depth == 0u && !anyHit;
+  if ((flags()&16u) == 0u && !looks) { return closest(ray,limit,anyHit); }
   var start = 0.0;
   for (var layer = 0u; layer <= 256u; layer++) {
     var h = closest(Ray(ray.o+ray.d*start,ray.d),limit-start,false);
     h.t += start;
-    if (h.id == miss || layer == 256u) { return h; }
+    if (h.id == miss) { return h; }
+    if (looks && scene[scene[OBJECT]+16u*objectSlot(h)+7u] != 0u) {
+      start = h.t+away(ray.o+ray.d*h.t);
+      if (start >= limit) { break; }
+      continue;
+    }
+    if (layer == 256u) { return h; }
     let tri = scene[TRI]+36u*h.id;
     if (scene[tri+3u] != 4u) { return h; }
     let obj = objectSlot(h);

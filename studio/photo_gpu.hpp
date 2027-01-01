@@ -97,7 +97,8 @@ struct PhotoPacket {
     for (int i = 0; i < 256; ++i)
       put(Image::linear(static_cast<unsigned char>(i)));
   }
-  PhotoPacket(const PhotoSet &set, V eye, V target, float fov, const Vapor &vapor) {
+  PhotoPacket(const PhotoSet &set, V eye, V target, float fov, const Vapor &vapor, float roll = 0,
+              V shift = {}) {
     // Derive the actual lens basis on the CPU, including Lens validation.
     (void)set.camera(eye, target, fov);
     const float mm = set.focal ? set.focal : 18 / tanf(rad(fov) * .5f);
@@ -105,14 +106,24 @@ struct PhotoPacket {
       fov = 2 * atanf(18 / set.focal) * 180 / pi;
     if (set.focus)
       target = eye + unit(target - eye) * (.01f * set.focus);
-    const V forward = target - eye, right = unit(cross(forward, {0, 1, 0}));
+    const V forward = target - eye;
+    V right = unit(cross(forward, {0, 1, 0})), up = unit(cross(right, forward)), aim = forward;
+    // As Lens::turned.
+    const float span = length(forward) * tanf(rad(fov) * .5f);
+    if (roll != 0) {
+      const V r = right, u = up;
+      right = r * cosf(rad(roll)) - u * sinf(rad(roll));
+      up = u * cosf(rad(roll)) + r * sinf(rad(roll));
+    }
+    if (shift.x != 0 || shift.y != 0)
+      aim = forward + (right * shift.x + up * shift.y) * (2 * span);
     words[Magic] = 0x31504750u;
     words[Bounces] = uint32_t(set.bounces);
     words[Marble] = uint32_t(set.marble);
     put(eye, set.stop ? .005f * mm / set.stop : 0);
-    put(forward, length(forward) * tanf(rad(fov) * .5f));
+    put(aim, span);
     put(right, set.exposure);
-    put(unit(cross(right, forward)), set.gain);
+    put(up, set.gain);
     put(set.floor, set.radius);
     put(set.front, set.start);
     put({set.curve, set.rough, vapor.density}, vapor.seconds);
@@ -150,7 +161,8 @@ struct PhotoPacket {
                            uint32_t(world.instanced()) << 12 | uint32_t(!set.glowing.panels.empty()) << 13 |
                            uint32_t(bool(set.bands)) << 14 | uint32_t(!set.guide.cells.empty()) << 15 |
                            uint32_t(set.noise > 0) << 16 | uint32_t(set.hidePanels) << 17 |
-                           uint32_t(bool(set.smoke)) << 18 | uint32_t(bool(set.space)) << 19;
+                           uint32_t(bool(set.smoke)) << 18 | uint32_t(bool(set.space)) << 19 |
+                           uint32_t(!set.unseen.empty()) << 20;
     if (set.energy || set.metalEdge || flags || set.seed) {
       uint4(flags, set.seed, 0, std::bit_cast<uint32_t>(set.metalEdge));
       if (imported || set.sampleClamp != 10 || flags >= 64) {
@@ -321,7 +333,7 @@ struct PhotoPacket {
     words[Objects] = offset();
     for (const auto &o : set.scene.objects) {
       put(o.pos, std::bit_cast<float>(uint32_t(o.ink)));
-      put(o.axes.x);
+      put(o.axes.x, std::bit_cast<float>(uint32_t(!set.unseen.empty() && set.unseen[o.ink])));
       put(o.axes.y);
       put(o.axes.z);
     }

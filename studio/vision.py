@@ -16,6 +16,7 @@ def coverage(session, width=192, side=False, fov=None, top=False, *, height=None
     rows = width if height is None else height
     require(type(rows) is int and 1 <= rows <= 1024, "invalid mask height")
     c = session.model.camera
+    turn = [0, 0, 0] if top or side else c[11:]  # roll and shift belong to the camera's own view
     if top:
         x, y, z, a, b, d = c[:6]
         distance = math.dist(c[:3], c[3:6])
@@ -25,7 +26,7 @@ def coverage(session, width=192, side=False, fov=None, top=False, *, height=None
         x, y, z, a, b, d = c[:6]
         c = [a + z - d, y, d - x + a, *c[3:]]
     gate = [] if rows == width else ["rect", rows]
-    raw = session.request(tokens([*gate, "coverage", width, *c[:6], c[9] if fov is None else fov]))
+    raw = session.request(tokens([*gate, "coverage", width, *c[:6], c[9] if fov is None else fov, *turn]))
     names = session.model.names()
     size = 2 if len(names) < 65536 else 4
     require(isinstance(raw, bytes) and len(raw) == width * rows * size, "invalid coverage buffer")

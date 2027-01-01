@@ -76,6 +76,7 @@ struct PhotoSet {
   Space space;
   Smoke smoke; // from $PRISMA_SMOKE, empty otherwise
   Glowing glowing, moving; // of the set, and of the movers
+  std::vector<uint8_t> unseen; // materials that only cast shadows; empty without any
   int reusePilot = 4, reuseGrow = 4;
   float reuseTolerance = .02f;
   bool blind = false; // no light that a ray meets by chance: no panel, sky or haze
@@ -165,6 +166,10 @@ struct PhotoSet {
                           d * .01f, d ? r.option("forward" + k, 0, -.95f, .95f) : 0, absorption});
       }
     }
+    if (std::any_of(r.options.begin(), r.options.end(),
+                    [](const auto &option) { return option.first.starts_with("unseen"); }))
+      for (size_t i = 0; i < s.palette.size(); ++i)
+        unseen.push_back(r.option("unseen" + std::to_string(i), 0, 0, 1) > 0);
     if (r.option("sky", 0, 0, 1) > 0) {
       const float azimuth = r.option("sky_azimuth", 135, -360, 360),
                   elevation = r.option("sky_elevation", 35, -90, 90),
@@ -604,10 +609,14 @@ struct PhotoSet {
     }
     return sum;
   }
+  // What a ray straight from the camera meets: not the parts that only cast shadows.
+  Contact firstHit(const Ray &ray, float tmax, uint32_t noise = 0, uint64_t *touched = nullptr) const {
+    return scene.trace(*world, ray, tmax, noise, touched, unseen.empty() ? nullptr : &unseen);
+  }
   // Whether the camera ray of a sample meets one of these movers.
   bool sees(const Ray &ray, const Samples &sample, uint64_t movers) const {
     uint64_t found = 0;
-    scene.trace(*world, ray, plane(ray), alphaSeed(photo::PathSamples{sample, 0}, 0), &found);
+    firstHit(ray, plane(ray), alphaSeed(photo::PathSamples{sample, 0}, 0), &found);
     return found & movers;
   }
   // `coverage`, when given, is set once from the primary ray: 1 for real
@@ -643,8 +652,9 @@ struct PhotoSet {
       float ground = plane(ray, &groundNormal), pdf = 0;
       // The last ray only looks for such light. Without any, what it meets is
       // of no consequence.
-      auto h = scene.trace(*world, ray, ground, alphaSeed(s, 0),
-                           blind && depth == bounces ? nullptr : touched);
+      uint64_t *noted = blind && depth == bounces ? nullptr : touched;
+      auto h = depth ? scene.trace(*world, ray, ground, alphaSeed(s, 0), noted)
+                     : firstHit(ray, ground, alphaSeed(s, 0), noted);
       if (met && prev == 0) // no surface has scattered the path yet
         met->seen |= met->any;
       float t = min(h.t, ground);

@@ -486,6 +486,8 @@ class Session:
         elif fast_gpu:
             if linear:
                 unsupported = "Fast WebGPU cannot produce linear EXR pixels"
+            elif any((self.model.camera if view is None else view)[11:]):
+                unsupported = "Fast WebGPU has no camera roll or shift"
             elif workers or (depth != 1 and (mode == "auto" or "depth" in opts)):
                 unsupported = "Fast WebGPU needs depth 1 and no worker override"
         if "auto_profile" in opts:
@@ -700,8 +702,7 @@ class Session:
                             native_ms += update.get("native_ms", 0)
                         lens = self.model.camera.copy()
                         if camera:
-                            pose = camera.sample(t)
-                            lens[:6], lens[9] = pose[:6], pose[6]
+                            camera.place(lens, t)
                         if timed_vapor:
                             vapor[-1] = t
                         started_render = now()

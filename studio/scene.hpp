@@ -406,17 +406,18 @@ struct Scene {
   // The first surface that stops the light. Cutouts let some of it through:
   // a mask by its threshold, a blend in proportion, decided by `seed`.
   // `touched` gains the bit of every mover the ray's outcome depends on, also
-  // of those it passes through.
+  // of those it passes through. A camera ray also passes the materials marked in
+  // `unseen`, one entry per material: nothing of it depends on those.
   template <bool any = false>
   Contact trace(const World &w, Ray ray, float tmax, uint32_t seed,
-                uint64_t *touched = nullptr) const {
+                uint64_t *touched = nullptr, const std::vector<uint8_t> *unseen = nullptr) const {
     auto met = [&](const Contact &h, bool stopped = any) {
       if (!touched || h.id < 0)
         return;
       if (const uint64_t bit = moverBit(w.object(h)))
         *touched |= stopped ? shades(w, ray, tmax, bit) : bit;
     };
-    if (!cutouts) [[likely]] {
+    if (!cutouts && !unseen) [[likely]] {
       const auto h = w.trace<any>(ray, visible, tmax);
       met(h);
       return h;
@@ -432,15 +433,18 @@ struct Scene {
       const V from = ray.at(start);
       Contact h = w.trace(Ray{from, ray.d}, select, tmax - start);
       h.t += start;
-      met(h, false);
-      if (h.id < 0 || w.kind(h) != Cutout || layer == 256)
-        return h;
-      const auto &skin = skins[objects[w.object(h)].ink];
-      const float cover = skin.cover(w.sample(h));
-      if (cover >= 1 || cover > u01(hash32(seed + 0x9e3779b9u * uint32_t(layer))))
-        return h;
+      const bool passed = unseen && h.id >= 0 && (*unseen)[objects[w.object(h)].ink];
+      if (!passed) {
+        met(h, false);
+        if (h.id < 0 || w.kind(h) != Cutout || layer == 256)
+          return h;
+        const auto &skin = skins[objects[w.object(h)].ink];
+        const float cover = skin.cover(w.sample(h));
+        if (cover >= 1 || cover > u01(hash32(seed + 0x9e3779b9u * uint32_t(layer))))
+          return h;
+      }
       start = h.t + w.away(from + ray.d * (h.t - start));
-      if (start >= tmax) {
+      if (start >= tmax || layer == 256) {
         h.id = -1;
         h.t = tmax;
         return h;

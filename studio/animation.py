@@ -5,7 +5,7 @@ from fractions import Fraction
 from math import ceil, hypot
 
 from atomic_output import staged, write_once
-from model import fields, number, require, vector
+from model import fields, number, require, turn, vector
 
 
 def frame_count(start, end, fps):
@@ -25,12 +25,16 @@ class CameraPath:
     def __init__(self, keys):
         require(isinstance(keys, list) and keys, "expected one or more camera keyframes")
         self.times, self.poses = [], []
+        # Both are optional, for the whole path: without them the scene's own stay.
+        self.extra = [name for name in ("roll", "shift") if any(name in key for key in keys)]
         for key in keys:
-            fields(key, "time eye target fov")
+            fields(key, " ".join(["time eye target fov", *self.extra]))
             time = number(key["time"], 0, 3600)
             require(not self.times or time > self.times[-1],
                     "camera keyframe times must increase")
-            pose = (*vector(key["eye"]), *vector(key["target"]), number(key["fov"], 1, 150))
+            pose = (*vector(key["eye"]), *vector(key["target"]), number(key["fov"], 1, 150),
+                    *(turn(key)[:1] if "roll" in self.extra else []),
+                    *(turn(key)[1:] if "shift" in self.extra else []))
             self.check(pose)
             self.times.append(time)
             self.poses.append(pose)
@@ -62,7 +66,16 @@ class CameraPath:
         pose = tuple(x + (y - x) * smooth + (y - p) * f + (n - x) * g
                      for p, x, y, n in zip(prev, left, right, following))
         self.check(pose)
-        return (*pose[:6], max(1, min(150, pose[6])))
+        return (*pose[:6], max(1, min(150, pose[6])), *pose[7:])
+
+    def place(self, lens, time):
+        """Put the pose of this moment into a camera as Model.camera lists it."""
+        pose = self.sample(time)
+        lens[:6], lens[9] = pose[:6], pose[6]
+        if "roll" in self.extra:
+            lens[11] = pose[7]
+        if "shift" in self.extra:
+            lens[12:14] = pose[-2:]
 
 
 def frame_key(model, opts, engine):

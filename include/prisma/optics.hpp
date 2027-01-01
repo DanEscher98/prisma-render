@@ -5,8 +5,8 @@ namespace prisma {
 // Perspective film with a vertical field of view. Aperture is a radius in scene units. The plane
 // through target, perpendicular to the optical axis, stays in focus.
 class Lens {
-  V eye, forward, right, up;
-  float radius, halfSpan, aspect = 1;
+  V eye, forward, right, up, aim; // aim: forward, or beside it once the lens is shifted
+  float radius, halfSpan, aspect = 1, shiftX = 0, shiftY = 0;
 
 public:
   Lens(V origin, V target, float fovDegrees, float aperture = 0, V vertical = {0, 1, 0})
@@ -18,6 +18,24 @@ public:
       throw std::invalid_argument("invalid perspective lens");
     up = unit(cross(right, forward));
     halfSpan = distance * tanf(rad(fovDegrees) * .5f);
+    aim = forward;
+  }
+  // Turn the camera about its axis, clockwise as its operator sees it, and move the picture
+  // over the image plane: x to the right and y up, in picture heights. Focus stays as it is.
+  Lens turned(float degrees, float x = 0, float y = 0) const {
+    if (!std::isfinite(degrees + x + y))
+      throw std::invalid_argument("invalid camera roll or shift");
+    auto result = *this;
+    if (degrees != 0) {
+      const float c = cosf(rad(degrees)), s = sinf(rad(degrees));
+      result.right = right * c - up * s;
+      result.up = up * c + right * s;
+    }
+    result.shiftX = x;
+    result.shiftY = y;
+    if (x != 0 || y != 0)
+      result.aim = forward + (result.right * x + result.up * y) * (2 * halfSpan);
+    return result;
   }
   // Changing the film gate must not stretch the aperture or the focus plane.
   Lens framed(int width, int height) const {
@@ -35,7 +53,8 @@ public:
     if (!(z > eps))
       return {};
     const float scale = .5f * distance / (halfSpan * z);
-    return {.5f + scale * dot(relative, right) / aspect, .5f - scale * dot(relative, up), z};
+    return {.5f + (scale * dot(relative, right) - shiftX) / aspect,
+            .5f - scale * dot(relative, up) + shiftY, z};
   }
   Ray ray(float u, float v, const Samples &s) const {
     V offset;
@@ -44,7 +63,7 @@ public:
       offset = (right * cosf(phi) + up * sinf(phi)) * r;
     }
     V film = (right * ((2 * u - 1) * aspect) + up * (1 - 2 * v)) * halfSpan;
-    return {eye + offset, unit(forward + film - offset)};
+    return {eye + offset, unit(aim + film - offset)};
   }
 };
 

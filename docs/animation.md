@@ -90,7 +90,9 @@ Use `--camera path.json` with a JSON list of keyframes such as:
 ```
 
 Times must increase. Eye, target and field of view use time-aware Catmull-Rom
-interpolation and hold the first or last pose outside the path. A Photoreal
+interpolation and hold the first or last pose outside the path. `roll` and
+`shift` ([camera](studio.md#a-six-part-model)) may be added to every key; a path
+without them keeps those of the scene. A Photoreal
 `focal_mm` setting still overrides field of view. With `--vapor`, omit `seconds`
 from the vapor settings to use the time of each slice.
 

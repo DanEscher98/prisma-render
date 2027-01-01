@@ -78,6 +78,18 @@ camera; their XZ projections must be distinct. `fov` is in degrees. Optional
 `background` is linear RGB, `light` rotates the four studio lights in degrees.
 The lighting rig is tuned for tabletop products near the origin.
 
+Two optional fields of `camera` match footage or straighten verticals:
+
+- `"roll": 4` turns the camera 4 degrees clockwise, as its operator sees it, so
+  the picture turns the other way.
+- `"shift": [0.1, -0.2]` moves the picture over the image plane without turning
+  the camera: right and up, in parts of the picture's **height**. For a solved
+  camera of `W` x `H` pixels with its principal point at `cx`, `cy` from the top
+  left, use `[(W/2 - cx)/H, (cy - H/2)/H]`.
+
+Both work in Fast, Photoreal and Photoreal on the GPU. Fast WebGPU refuses them.
+The roll of a camera inside a glTF file is not read.
+
 ### Turn the dial
 
 The [brass dial](../examples/studio/dial.json) uses the same shapes plus a

@@ -70,6 +70,7 @@ All distances below are in millimetres, angles in degrees, colors in linear RGB.
 | `rotation`, `gain` | Panorama yaw about +Y and linear intensity multiplier. Defaults 0 and 1. Without an HDRI the world is 0.16 times gain. |
 | `sky`, `haze` | A physical clear sky with its sun, and dust in the air. See [Sun, sky and haze](import.md#sun-sky-and-haze). |
 | `hide_panels` | If true, do not show area panels directly to the camera. They still light the scene and are visible to secondary rays. Off by default. |
+| `shadow_only` | List of materials, e.g. `["actor"]`. The camera looks straight through the parts that have them, but they still cast shadows, block and reflect light, glow, and show in mirrors and behind glass. For a stand-in under filmed footage. Give the stand-in a material of its own. Names from a model file lose their dots and spaces: `host.skin` is `host_skin`. CPU, GPU and kept films; `alpha` does not count them. |
 | `lights` | Any number of one-sided rectangles. Each has `pos`, `target`, `size` [width, height] and `radiance` [r, g, b]. With an HDRI an empty list means panorama only. |
 | `floor`, `floor_radius`, `floor_rough` | Albedo, radius (0 disables the floor), roughness. Defaults [0.4,0.4,0.4], 10000, 0.55. The floor is at y = 0. |
 | `marble`, `sweep` | Optional procedural stone or a continuous studio sweep. The latter takes `angle` (front direction from +Z), `start` (distance behind the origin) and `radius` (bend). With a sweep, floor_radius is half-width and front reach. |

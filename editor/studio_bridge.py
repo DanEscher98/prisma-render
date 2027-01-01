@@ -39,7 +39,7 @@ import device  # noqa: E402
 import export  # noqa: E402
 import imported  # noqa: E402
 import photo  # noqa: E402
-from model import FAR, PRESETS, Model, aim, fields, read, rotate, rotation, tokens  # noqa: E402
+from model import FAR, PRESETS, Model, aim, fields, read, rotate, rotation, tokens, turn  # noqa: E402
 
 DURATION = 4.0
 SCENE_EXTENSIONS = (".json", ".glb", ".gltf", ".obj")
@@ -340,6 +340,7 @@ class ImportModel:
             *data.get("background", DEFAULT_BG),
             data["camera"]["fov"],
             data.get("light", 0),
+            *turn(data["camera"]),
         ]
         self.materials = {}
         for key, m in data["materials"].items():
@@ -1104,7 +1105,7 @@ class StudioBridge:
                 cam = body["camera"]
                 require(isinstance(cam, dict) and type(cam.get("fov")) in (int, float), "invalid camera")
                 view, _ = self._render_camera(dict(cam, aspect=1))
-                data = dict(data, camera=dict(eye=view[:3], target=view[3:6], fov=view[9]))
+                data = dict(data, camera=dict(data["camera"], eye=view[:3], target=view[3:6], fov=view[9]))
             return (json.dumps(data, indent=2, allow_nan=False) + "\n").encode()
 
     # ---------------------------------------------------------- rendering
@@ -1114,7 +1115,7 @@ class StudioBridge:
 
     def _render_camera(self, camera, *, cover=True):
         """Legacy width-only requests expect a square that covers the viewport."""
-        base = self.session.model.camera  # eye3 target3 bg3 fov light
+        base = self.session.model.camera  # eye3 target3 bg3 fov light roll shift2
         if not camera:
             return list(base), 1.0
         require(isinstance(camera, dict), "expected camera")
@@ -1131,7 +1132,8 @@ class StudioBridge:
         if cover and aspect > 1:
             fov = math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) * aspect))
         fov = min(150.0, fov)
-        return [*eye, *target, *base[6:9], fov, base[10]], aspect
+        # The raster view, its gizmos and picking have no roll or shift, so neither has its render.
+        return [*eye, *target, *base[6:9], fov, base[10], 0, 0, 0], aspect
 
     def _render_gate(self, body, photographic):
         # An explicit gate takes the same vertical FOV as the gizmo and

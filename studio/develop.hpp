@@ -124,7 +124,7 @@ struct Develop {
         auto &a = guides[i];
         Ray ray = pinhole.ray((x + .5f) / w, (y + .5f) / height, {0, 0});
         V ground;
-        auto h = set.scene.trace(*set.world, ray, set.plane(ray, &ground), 0);
+        auto h = set.firstHit(ray, set.plane(ray, &ground));
         a.distance = h.t;
         if (h.id >= 0) {
           a.object = set.world->object(h);
