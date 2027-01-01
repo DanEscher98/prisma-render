@@ -292,6 +292,32 @@ all be detected. Profiles are local measurements, not proofs. Only
 or vapor and a display output accept a profile. Without a matching profile,
 a supplied stale or incompatible one routes to CPU.
 
+### Many pictures, one process
+
+A still pays for a new process, device and shader each time, which can cost more than tracing it.
+`batch` keeps them open for a list of scenes: the frames of a film, or versions to choose from.
+
+```json
+{"photo": "photo.json", "frames": [
+  {"scene": "f0000.json", "out": "out/f0000.png"},
+  {"scene": "red/f0000.json", "out": "out/red.png", "photo": {"bounces": 3, "denoise": true}}
+]}
+```
+
+```sh
+./prisma batch list.json --width 405 --height 720 --spp 28
+```
+
+Paths are relative to the list. `photo` is settings or a file, and a frame can have its own. All pictures have one
+size, and only PNG is written. Native workers (`--workers`) load and pack the next scenes while the GPU
+traces. Pictures that exist are **kept without comparing their inputs**, so an interrupted list can continue: delete
+those of a changed scene. A scene that fails is reported and the rest go on; the exit status is then 1.
+Smoke and alpha need the CPU. Pixels equal those of `render --device gpu`, except that a deforming scene
+refits its ray tree instead of building it, which can move a few pixels on edges.
+
+On an NVIDIA A10 (Vulkan, driver 620.70.10), 24 frames of a 454,000-triangle room at 405 × 720 and 28 samples took 56 s,
+start included, and 1.75 s each once warm. One process a frame took about 11 s each. This is one measurement, not a comparison with a CPU.
+
 ### Shutter integration
 
 ```sh

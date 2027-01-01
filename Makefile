@@ -219,6 +219,7 @@ check-engine: build/test-engine build/test-engine-portable build/studio
 .PHONY: check-device
 check-device:
 	python3 tests/check_device.py
+	python3 tests/check_batch.py
 # === /studio-device ===
 
 # === tuned ===

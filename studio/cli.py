@@ -867,6 +867,14 @@ def main():
 
     jobs.add_parser("devices", help="check the optional WebGPU adapter without rendering")
     author.commands(jobs)
+    p = jobs.add_parser("batch", allow_abbrev=False, help="many Photoreal pictures on one GPU process")
+    p.add_argument("list", metavar="LIST.json", help='{"photo": settings or file, "frames": [{"scene", "out"}, ...]}')
+    for key in ("width", "spp"):
+        p.add_argument("--" + key, type=int, required=True)
+    p.add_argument("--height", type=int, help="pixel rows (default: width)")
+    p.add_argument("--workers", type=int, help="native workers that prepare and finish pictures (default: cores, at most 6)")
+    p.add_argument("--allow-software", action="store_true", help="validation only")
+    p.add_argument("--profile", action="store_true", help="report GPU pass times")
     for name in (
         "validate",
         "import",
@@ -986,6 +994,10 @@ def main():
         )
         return
     require(binary.is_file(), "run make build/studio first")
+    if args.job == "batch":
+        import batch
+
+        sys.exit(batch.run(args, binary, output, ERRORS))
     if args.job in author.COMMANDS:
         return author.run(args, binary, Session)
     folder = Path(args.scene).parent
