@@ -312,11 +312,25 @@ Paths are relative to the list. `photo` is settings or a file, and a frame can h
 size, and only PNG is written. Native workers (`--workers`) load and pack the next scenes while the GPU
 traces. Pictures that exist are **kept without comparing their inputs**, so an interrupted list can continue: delete
 those of a changed scene. A scene that fails is reported and the rest go on; the exit status is then 1.
-Smoke and alpha need the CPU. Pixels equal those of `render --device gpu`, except that a deforming scene
-refits its ray tree instead of building it, which can move a few pixels on edges.
+Smoke and alpha need the CPU. On the same adapter, pixels are those of `render --device gpu`
+up to rounding: the compiled shaders differ, and a deforming scene refits its ray tree instead of building it.
 
-On an NVIDIA A10 (Vulkan, driver 620.70.10), 24 frames of a 454,000-triangle room at 405 × 720 and 28 samples took 56 s,
-start included, and 1.75 s each once warm. One process a frame took about 11 s each. This is one measurement, not a comparison with a CPU.
+`--crop-916` keeps the picture square and traces only the columns of its middle 9:16, like a CPU build with
+`-DPRISMA_CROP916`: frames of both can then go into one clip.
+
+`batch` takes the GPU for itself: a dispatch covers up to a million pixels, and shaders skip their bounds checks. Dispatches
+wait for each other, so the small ones of `render` leave a large GPU mostly idle. They stay small there because a long one
+freezes a screen on the same GPU, and a driver may end it.
+
+Measured on an NVIDIA A10 (Vulkan, driver 620.70.10), median time of the compute passes, or of compute and readback for the portrait:
+
+| Scene | Size, samples | Before | Nearest box first, shader for the scene | and `batch`'s wide dispatches, no bounds checks |
+| --- | --- | --- | --- | --- |
+| Room, 454,000 triangles | 405 × 720, 28 | 1.67 s | 1.23 s | 0.52 s |
+| Portrait, 730,000 triangles | 810 × 1440, 24 | | | 1.69 s |
+| The same | 1440 × 1440 with `--crop-916`, 24 | | | 2.04 s |
+
+The middle column also held two changes that had no effect and were dropped. The shader compiles in 2.2 s, 7.5 s before.
 
 ### Shutter integration
 

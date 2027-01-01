@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { Adaptive, Exposure } from './adaptive.mjs';
 import { once } from 'node:events';
 import { elapsed, isSoftware } from './kernel.mjs';
+import { features } from './resident.mjs';
+import { depth, variant } from './variant.mjs';
 
 const backend = { darwin: 'metal', win32: 'd3d12' }[process.platform] ?? 'vulkan';
 
@@ -21,7 +23,10 @@ async function main() {
     }
     throw error;
   }
-  const gpu = api.create(['backend=' + backend]);
+  // A GPU that does nothing else: no screen that a long dispatch would freeze, no watchdog to end it.
+  // Packets come from our own worker, so shaders need no bounds checks on every read.
+  const dedicated = args.includes('--dedicated');
+  const gpu = api.create(['backend=' + backend, ...(dedicated ? ['enable-dawn-features=disable_robustness'] : [])]);
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
   const reason = `No ${backend} WebGPU adapter`;
   if (!adapter) {
@@ -89,18 +94,35 @@ async function main() {
         batchSize, spp, slices, clock, stream: packets(true,limit), limit, write, uploadScene,
         check: () => { if (failure) throw failure; } });
     }
-    const module = device.createShaderModule({ code });
-    const messages = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
-    if (messages.length) throw Error(messages.map(m => `${m.lineNum}:${m.linePos}: ${m.message}`).join('\n'));
-    const pipeline = await device.createComputePipelineAsync({
-      layout: 'auto', compute: { module, entryPoint: 'main' },
-    });
+    // The columns that PRISMA_CROP916 keeps in studio/film.hpp, for the same square pictures.
+    const crop = !args.includes('--crop-916') ? null :
+      [Math.max(0, Math.trunc(width*7/32)-20), Math.min(width-1, Math.trunc(width*25/32)+20)];
+    if (crop && width !== height) throw Error('--crop-916 needs a square');
+    // One pipeline for each kind of scene in the stream: how deep its trees are and what its materials use.
+    const pipelines = new Map();
+    async function pipelineFor(bytes) {
+      const levels = depth(bytes);
+      const stack = levels < 64 ? 8*Math.ceil((levels+1)/8) : 0;
+      const constants = features(bytes, bytes.readUInt32LE(8) > 48 ? bytes.readUInt32LE(192) : 0);
+      const key = JSON.stringify([stack, constants]);
+      if (!pipelines.has(key)) {
+        const module = device.createShaderModule({ code: variant(code, stack, constants, crop) });
+        const messages = (await module.getCompilationInfo()).messages.filter(m => m.type === 'error');
+        if (messages.length) throw Error(messages.map(m => `${m.lineNum}:${m.linePos}: ${m.message}`).join('\n'));
+        pipelines.set(key, await device.createComputePipelineAsync({
+          layout: 'auto', compute: { module, entryPoint: 'main' },
+        }));
+      }
+      return pipelines.get(key);
+    }
+    // Pixels in one dispatch. Dispatches wait for each other, so small ones leave a large GPU mostly idle.
+    const span = dedicated && !fallback ? 1 << 20 : 16384;
     // Commands submitted together must not share a mutable uniform: otherwise
     // every dispatch observes the last pixel range in the batch.
     const pitch = Math.max(64, device.limits.minUniformBufferOffsetAlignment);
     const params = device.createBuffer({ size: batchSize*pitch, usage: usage.UNIFORM | usage.COPY_DST });
     const slots = new Uint32Array(params.size/4);
-    let scene, sums, readback, groups, rowBytes, pagePixels, scratch, previous, exposure;
+    let pipeline, scene, sums, readback, groups, rowBytes, pagePixels, scratch, previous, exposure;
     let slice = 0, compute = 0, submissions = 0, waits = 0, dispatches = 0;
     for await (const bytes of packets(streaming, limit)) {
       if (bytes.readUInt32LE(8) > 48 && bytes.length < 208) throw Error('Incomplete PGP1 options');
@@ -123,6 +145,12 @@ async function main() {
         uploadMs = recordMs = waitMs = readMs = uploadBytes = copyBytes = 0;
       }
       const start = performance.now();
+      const fitting = await pipelineFor(bytes);
+      if (fitting !== pipeline) { // bind groups belong to their pipeline
+        pipeline = fitting;
+        scene?.destroy();
+        scene = null;
+      }
       if (!scene || scene.size !== bytes.length) {
         scene?.destroy();
         scene = device.createBuffer({ size: bytes.length, usage: usage.STORAGE | usage.COPY_DST });
@@ -173,8 +201,8 @@ async function main() {
           if (begin > slice && adaptive) queue.writeBuffer(sums,0,output.subarray(page*stride,stop*stride));
           else if (!adaptive && scratch && slice) queue.writeBuffer(sums,0,scratch.subarray(page*stride,stop*stride));
           let recording = profile && performance.now();
-          for (let base = page; base < stop; base += 16384) {
-            const end = Math.min(base+16384,stop);
+          for (let base = page; base < stop; base += span) {
+            const end = Math.min(base+span,stop);
             uniform[3] = base;
             uniform[4] = end;
             for (let first = begin; first < until; first += 4*slices) {

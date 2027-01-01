@@ -10,6 +10,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'studio'))
@@ -65,7 +66,7 @@ def test_streams():
     made = []
 
     class Stream:
-        def __init__(self, *_):
+        def __init__(self, *_, **__):
             made.append(self)
             self.broken = len(made) == 1
 
@@ -94,6 +95,25 @@ def prisma(*args):
     return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
 
 
+def pixels(png, width):
+    """Rows of our own RGB PNGs, undoing the filters they use."""
+    data, at = b'', 8
+    while at < len(png):
+        size = int.from_bytes(png[at:at + 4], 'big')
+        if png[at + 4:at + 8] == b'IDAT':
+            data += png[at + 8:at + 8 + size]
+        at += size + 12
+    data, rows, above = zlib.decompress(data), [], bytes(3*width)
+    for start in range(0, len(data), 3*width + 1):
+        kind, row = data[start], bytearray(data[start + 1:start + 3*width + 1])
+        assert kind in (0, 1, 2), kind
+        for i in range(len(row)):
+            row[i] = (row[i] + (0, row[i - 3] if i > 2 else 0, above[i])[kind]) & 255
+        rows.append(row)
+        above = row
+    return rows
+
+
 def test_pictures(folder):
     """An emulated adapter needs most of a minute to compile the shader, in every process: run them side by side."""
     command = ['batch', str(folder / 'list.json'), *SIZE, '--workers', '2', '--allow-software']
@@ -111,6 +131,15 @@ def test_pictures(folder):
     for i, run in singles.items():
         assert run.result()[0] == 0, run.result()
         assert (folder / f'single{i}.png').read_bytes() == (folder / f'out/s{i}.png').read_bytes(), i
+    for i in (1, 2):  # the same columns as on the CPU, the others black
+        (folder / f'out/s{i}.png').unlink()
+    square = ['128' if x in ('18', '32') else x for x in command]
+    code, lines, errors = prisma(*square, '--crop-916')
+    assert lines[-1]['rendered'] == 2, (lines, errors)
+    rows = pixels((folder / 'out/s2.png').read_bytes(), 128)
+    lit = [x for x in range(128) if any(any(row[3*x:3*x + 3]) for row in rows)]
+    # 9:16 is 28 to 99; of the margin of 20 on each side, the denoiser leaves only a part
+    assert set(range(28, 100)) <= set(lit) <= set(range(8, 121)), lit
     _, lines, _ = prisma(*command)
     assert (lines[-1]['rendered'], lines[-1]['kept'], lines[-1]['failed']) == (0, 3, 1), lines
 

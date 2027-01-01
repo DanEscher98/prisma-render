@@ -11,7 +11,7 @@ const ms = t => Math.round(t*1000)/1000;
 // PGP1: offsets in 32-bit words; one 8-word Ink and one 16-word texture
 // descriptor for every palette entry. No static assumptions about later
 // poses: recheck every packet even when its byte size did not change.
-function features(bytes, packetFlags) {
+export function features(bytes, packetFlags) {
   const materials = bytes.readUInt32LE(6*4);
   const textures = bytes.readUInt32LE(7*4);
   const maps = bytes.readUInt32LE(8*4);

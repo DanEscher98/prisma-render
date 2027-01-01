@@ -48,10 +48,11 @@ def plan(path):
 
 
 class Batch:
-    def __init__(self, binary, width, height, spp, workers, software=False, profile=False):
+    def __init__(self, binary, width, height, spp, workers, software=False, profile=False, crop=False):
         self.binary = binary
         self.width, self.height, self.spp = width, height, spp
         self.workers, self.software, self.profile = workers, software, profile
+        self.crop = crop
         self.turn = threading.Lock()  # one scene on the GPU at a time
         self.local = threading.local()
         self.sessions, self.streams = [], {}
@@ -76,7 +77,7 @@ class Batch:
             stream = self.streams.get(stride)
             if stream is None:
                 stream = self.streams[stride] = device.PhotoStream(
-                    self.width, self.spp, 1, self.software, self.height, self.profile)
+                    self.width, self.spp, 1, self.software, self.height, self.profile, dedicated=True, crop=self.crop)
             try:
                 return stream.push(packet, size)
             except BaseException:
@@ -91,6 +92,7 @@ class Batch:
         start = now()
         look, scene = job["photo"], Path(job["scene"])
         require(not look.get("alpha"), "alpha needs the CPU")
+        require(not (self.crop and look.get("noise")), "--crop-916 does not go with adaptive sampling (noise)")
         unsupported = device.unsupported_photo(look, photo.EXTENSIONS)
         require(not unsupported, unsupported)
         session = self.session(scene.parent)
@@ -135,6 +137,7 @@ def run(args, binary, output, errors):
     start = now()
     width = count(args.width, 1, 8192)
     height = count(args.height if args.height is not None else width, 1, 8192)
+    require(not args.crop_916 or width == height, "--crop-916 needs a square")
     spp = count(args.spp, 1, 256)
     workers = count(args.workers if args.workers is not None else min(6, os.cpu_count() or 1), 1, 64)
     require(not os.environ.get("PRISMA_SMOKE"), "the GPU does not draw PRISMA_SMOKE yet")
@@ -145,7 +148,7 @@ def run(args, binary, output, errors):
         adapter = device.probe_adapter()
         require(not adapter.reason, adapter.reason)
         require(args.allow_software or not adapter.software, "Software adapter: use --allow-software for validation only")
-        batch = Batch(binary, width, height, spp, workers, args.allow_software, args.profile)
+        batch = Batch(binary, width, height, spp, workers, args.allow_software, args.profile, args.crop_916)
 
         def one(job):
             try:

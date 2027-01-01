@@ -635,6 +635,8 @@ public:
         sum[offset + j] = vector(0);
         moment[offset + j] = block[j * stride][3];
         valid &= std::isfinite(moment[offset + j]);
+        if (moment[offset + j] < 0) // a column that --crop-916 left out
+          moment[offset + j] = 0, taken[offset + j] = 0;
         if (!features.empty())
           features[offset + j] = {vector(1), vector(2)};
       }

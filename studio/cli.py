@@ -872,6 +872,7 @@ def main():
     for key in ("width", "spp"):
         p.add_argument("--" + key, type=int, required=True)
     p.add_argument("--height", type=int, help="pixel rows (default: width)")
+    p.add_argument("--crop-916", action="store_true", help="trace only the middle 9:16 of a square, as a build with PRISMA_CROP916 does")
     p.add_argument("--workers", type=int, help="native workers that prepare and finish pictures (default: cores, at most 6)")
     p.add_argument("--allow-software", action="store_true", help="validation only")
     p.add_argument("--profile", action="store_true", help="report GPU pass times")

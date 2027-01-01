@@ -284,8 +284,12 @@ def render_timeout():
 class PhotoStream:
     """One Node/Dawn device per animation. No output until a full shutter commits."""
 
-    def __init__(self, width, spp, slices, software, height=None, profile=False, resident=False):
+    def __init__(self, width, spp, slices, software, height=None, profile=False, resident=False, dedicated=False, crop=False):
         self.args = ['node', PHOTO_RUNNER, str(width), str(spp), '--stream', str(slices), '--pages']
+        if dedicated:
+            self.args.append('--dedicated')
+        if crop:
+            self.args.append('--crop-916')
         if resident:
             self.args.append("--resident")
         if profile:
