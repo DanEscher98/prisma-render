@@ -6,7 +6,7 @@
 - `upstream` is the original (`Mdx2025/prisma-render`): only to fetch their additions and fixes. Pushing to it is switched off.
 - To catch up: `git fetch upstream dev`, look at `dev..upstream/dev`, and merge on a `sync/...` branch in its own worktree. See "Merging their work".
 - Scene tools and previews stay in `~/workspace/DColinGrimoire`, mostly `.claude/skills/prisma-render/kit/`. Only the engine lives here.
-- Some of those tools use this folder's `./prisma` for whole square pictures. After a change of branch run `make build/studio`, without the 9:16 crop, so that the code and the program match.
+- Some of those tools use this folder's `./prisma` for whole square pictures. After a change of branch run `make filter8` (upstream's faster denoiser, same pictures), without the 9:16 crop, so that the code and the program match.
 
 ## First task of the day: upstream first
 
