@@ -6,6 +6,8 @@
 //
 // File: "SMK1", int32 nx ny nz, float32 lo[3] (metres), float32 cell (metres), then nz*ny*nx times
 // float32 r g b (linear radiance of fully opaque smoke) and sigma (per metre). x runs fastest.
+// "SMK2" is smoke that the renderer lights itself: r g b is then the share of light each colour scatters, and one more
+// float32 after the cell says how far forward (-1 to 1, 0 is every way alike). Only the GPU draws it.
 #include <prisma/math.hpp>
 #include <array>
 #include <cstdint>
@@ -21,7 +23,8 @@ struct Smoke {
   static constexpr float unit = 10; // the renderer's world is in decimetres
   int n[3] = {0, 0, 0};
   V lo, hi;
-  float cell = 0;
+  float cell = 0, forward = 0;
+  bool lit = false; // by the renderer, not beforehand
   std::vector<std::array<float, 4>> data; // colour, sigma per world unit
   explicit operator bool() const { return !data.empty(); }
 
@@ -32,8 +35,12 @@ struct Smoke {
     std::ifstream in(path, std::ios::binary);
     char tag[4];
     float head[4];
-    if (!in.read(tag, 4) || std::memcmp(tag, "SMK1", 4) || !in.read(reinterpret_cast<char *>(n), 12) ||
-        !in.read(reinterpret_cast<char *>(head), 16))
+    if (!in.read(tag, 4))
+      throw std::invalid_argument("PRISMA_SMOKE: not a smoke grid");
+    lit = !std::memcmp(tag, "SMK2", 4);
+    if ((!lit && std::memcmp(tag, "SMK1", 4)) || !in.read(reinterpret_cast<char *>(n), 12) ||
+        !in.read(reinterpret_cast<char *>(head), 16) ||
+        (lit && !in.read(reinterpret_cast<char *>(&forward), 4)) || !(std::abs(forward) < 1))
       throw std::invalid_argument("PRISMA_SMOKE: not a smoke grid");
     for (int k : n)
       if (k < 2 || k > 512)

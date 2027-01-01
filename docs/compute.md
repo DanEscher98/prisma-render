@@ -312,8 +312,19 @@ Paths are relative to the list. `photo` is settings or a file, and a frame can h
 size, and only PNG is written. Native workers (`--workers`) load and pack the next scenes while the GPU
 traces. Pictures that exist are **kept without comparing their inputs**, so an interrupted list can continue: delete
 those of a changed scene. A scene that fails is reported and the rest go on; the exit status is then 1.
-Smoke and alpha need the CPU. On the same adapter, pixels are those of `render --device gpu`
+Alpha needs the CPU. On the same adapter, pixels are those of `render --device gpu`
 up to rounding: the compiled shaders differ, and a deforming scene refits its ray tree instead of building it.
+
+A frame can also name a grid of `"smoke"` (the format is in [smoke.hpp](../studio/smoke.hpp)), in place of `PRISMA_SMOKE`,
+which `render` reads on both devices. There are two kinds:
+
+- `SMK1` carries its own light, worked out by whoever writes the grid. CPU and GPU draw the same picture.
+- `SMK2` carries the share of light that it scatters, and the renderer lights it: lamps, sky and glowing surfaces shine through it and it
+  glows and casts shadows. Only the GPU draws it. Give it 8 to 12 bounces. An even block of it matches `haze`, which
+  the tests compare. A lamp inside the smoke leaves bright specks.
+
+On the A10, a 1440 × 1440 frame with `--crop-916` and 36 samples took 1.4 s with an `SMK1` dress of 1.3 million cells, and 3.0 s with an `SMK2` one of
+9.1 million cells and 12 bounces.
 
 `--crop-916` keeps the picture square and traces only the columns of its middle 9:16, like a CPU build with
 `-DPRISMA_CROP916`: frames of both can then go into one clip.

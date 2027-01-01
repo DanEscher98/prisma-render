@@ -885,9 +885,80 @@ fn fogEvent(ray: Ray, span: vec2f, depth: f32) -> f32 {
   }
   return (lo+hi)*.5;
 }
+var<private> forward: f32; // of the haze or smoke that scatters now
 fn phasePdf(c: f32) -> f32 {
-  let g = scalar(scene[60u]+15u);
+  let g = forward;
   return (1-g*g)/(4*pi*pow(max(.0001,1+g*g-2*g*c),1.5));
+}
+// Smoke on a grid (flag 262144), as in studio/smoke.hpp: sizes and whether the renderer lights it, lowest corner and
+// cell, highest corner and how far forward it scatters, then colour and sigma of every cell.
+const SMOKE = 70u;
+var<private> smokeKey: u32; // the pixel, whatever order its samples are in
+fn smokeAt(p: vec3f) -> vec4f {
+  let k = scene[SMOKE];
+  let n = vec3i(i32(scene[k]),i32(scene[k+1u]),i32(scene[k+2u]));
+  let g = (p-loadVec(k+4u))/scalar(k+7u)-.5;
+  let i = clamp(vec3i(floor(g)),vec3i(0),n-2);
+  let f = saturate(g-vec3f(i));
+  var sum = vec4f(0);
+  for (var c = 0; c < 8; c++) {
+    let o = vec3i(c & 1,(c >> 1u) & 1,c >> 2u);
+    let w = select(1-f,f,o == vec3i(1));
+    let j = i+o;
+    let a = k+12u+4u*u32((j.z*n.y+j.y)*n.x+j.x);
+    sum += w.x*w.y*w.z*vec4f(loadVec(a),scalar(a+3u));
+  }
+  return sum;
+}
+fn smokeSpan(ray: Ray, t: f32) -> vec2f {
+  let lo = loadVec(scene[SMOKE]+4u);
+  let hi = loadVec(scene[SMOKE]+8u);
+  var span = vec2f(0,t);
+  for (var i = 0; i < 3; i++) {
+    if (abs(ray.d[i]) < 1e-9) {
+      if (ray.o[i] < lo[i] || ray.o[i] > hi[i]) { return vec2f(0); }
+    } else {
+      let a = (lo[i]-ray.o[i])/ray.d[i];
+      let b = (hi[i]-ray.o[i])/ray.d[i];
+      span = vec2f(max(span.x,min(a,b)),min(span.y,max(a,b)));
+    }
+  }
+  return span;
+}
+// Light that ready-lit smoke gives off towards the start of the ray, and the share of what lies behind.
+fn smokeMarch(ray: Ray, limit: f32, jitter: f32) -> vec4f {
+  let span = smokeSpan(ray,limit);
+  let size = scalar(scene[SMOKE]+7u)*.8;
+  var got = vec3f(0);
+  var through = 1.0;
+  for (var t = span.x+size*jitter; t < span.y; t += size) {
+    let v = smokeAt(ray.o+ray.d*t);
+    if (v.w <= 1e-4) { continue; }
+    let hold = 1-exp(-v.w*size);
+    got += v.xyz*(through*hold);
+    through *= 1-hold;
+    if (through < .01) { through = 0; break; }
+  }
+  return vec4f(got,through);
+}
+fn smokeTransmit(ray: Ray, limit: f32, jitter: f32) -> f32 {
+  let span = smokeSpan(ray,limit);
+  let size = scalar(scene[SMOKE]+7u)*2;
+  var depth = 0.0;
+  for (var t = span.x+size*jitter; t < span.y; t += size) { depth += smokeAt(ray.o+ray.d*t).w; }
+  return exp(-depth*size);
+}
+// Where light meets smoke that the renderer lights: what it scatters there and how far along, or -1 if it passes.
+fn smokeEvent(ray: Ray, limit: f32, jitter: f32, depth: f32) -> vec4f {
+  let span = smokeSpan(ray,limit);
+  let size = scalar(scene[SMOKE]+7u)*.8;
+  var left = depth;
+  for (var t = span.x+size*jitter; t < span.y; t += size) {
+    let v = smokeAt(ray.o+ray.d*t);
+    left -= v.w*size;
+    if (left < 0) { return vec4f(v.xyz,min(span.y,t)); }
+  }
+  return vec4f(0,0,0,-1);
 }
 fn lightSample(s: PathSamples, i: u32, fog: bool) -> f32 {
   if (fog) { return extra(s,i+10u); }
@@ -1024,6 +1095,7 @@ fn direct(o: vec3f, g: vec3f, bsdf: BSDF, s: PathSamples, fog: bool, cone: vec4f
       let span = fogSpan(shadow,q.t);
       q.rgb *= exp(-fogOptical(shadow,span));
     }
+    if ((flags() & 262144u) != 0u) { q.rgb *= smokeTransmit(shadow,q.t,lightSample(s,5u,fog)); }
     total += q.rgb*f.value*(select(mis(q.pdf,f.pdf),1.0,k == 4u)/q.pdf);
   }
   return total;
@@ -1202,6 +1274,7 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
       if (span.y > span.x) {
         let a = scene[60u]+8u;
         let color = loadVec(a);
+        forward = scalar(a+7u);
         let share = 1-exp(-fogOptical(ray,span));
         let p = ray.o+ray.d*fogEvent(ray,span,-log(1-extra(s,0u)*share));
         result += weight*color*share*direct(p,ray.d,BSDF(),s,true,vec4f(0));
@@ -1228,6 +1301,38 @@ fn trace(primary: Ray, pixel: u32, step: u32, guides: ptr<function,Features>) ->
           let d = scatterPhase(ray.d,scalar(a+7u),extra(s,2u),extra(s,3u));
           prev = phasePdf(fixedDot(d,ray.d));
           weight *= color;
+          ray = Ray(p,d);
+          if (depth >= 3u) {
+            if (sampleAt(s,13u) >= .8) { break; }
+            weight *= 1.25;
+          }
+          continue;
+        }
+      }
+    }
+    if ((flags() & 262144u) != 0u) {
+      let jitter = u01(hash32(hash32(smokeKey)+0x9e3779b9u*(s.row*33u+s.depth)));
+      let k = scene[SMOKE];
+      if (scene[k+3u] == 0u) {
+        let smoke = smokeMarch(ray,t,jitter);
+        result += weight*smoke.xyz;
+        if (record && smoke.w < .5) { // mostly smoke: keep its surface out of the denoiser's guide
+          (*guides).albedo += vec3f(1);
+          record = false;
+        }
+        weight *= smoke.w;
+        if (smoke.w <= 0) { break; }
+      } else if (medium.w == 1) {
+        let met = smokeEvent(ray,t,jitter,-log(1-extra(s,0u)));
+        if (met.w >= 0) {
+          forward = scalar(k+11u);
+          let p = ray.o+ray.d*met.w;
+          weight *= met.xyz;
+          result += weight*direct(p,ray.d,BSDF(),s,true,vec4f(0));
+          if (record) { (*guides).albedo += vec3f(1); record = false; }
+          if (depth == scene[BOUNCES]) { break; }
+          let d = scatterPhase(ray.d,forward,extra(s,2u),extra(s,3u));
+          prev = phasePdf(fixedDot(d,ray.d));
           ray = Ray(p,d);
           if (depth >= 3u) {
             if (sampleAt(s,13u) >= .8) { break; }
@@ -1426,6 +1531,7 @@ fn tracePixel(index: u32) {
   } else if (scene[NODE] > 48u && scene[49u] != 0u) {
     pixel = hash32(pixel+0x9e3779b9u*scene[49u]);
   }
+  smokeKey = select(pixel,hash32(index),(flags() & 1u) != 0u);
   let guided = (flags() & 2u) != 0u;
   let dst = (index-batch.page)*select(1u,3u,guided);
   var total = vec4f(0);

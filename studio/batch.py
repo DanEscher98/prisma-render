@@ -19,7 +19,7 @@ from model import count, fields, read, require, tokens
 
 
 def plan(path):
-    """The list: {"photo": settings or file, "frames": [{"scene", "out", "photo"?}]}. Paths are relative to the list."""
+    """The list: {"photo": settings or file, "frames": [{"scene", "out", "photo"?, "smoke"?}]}. Paths are relative to it."""
     path = Path(path)
     data = read(path)
     fields(data, "frames", "photo")
@@ -35,7 +35,7 @@ def plan(path):
 
     jobs, seen = [], set()
     for frame in data["frames"]:
-        fields(frame, "scene out", "photo")
+        fields(frame, "scene out", "photo smoke")
         require(isinstance(frame["scene"], str) and isinstance(frame["out"], str)
                 and frame["out"].endswith(".png"), "each frame needs a scene and a .png")
         look = settings(frame.get("photo", data.get("photo")))
@@ -43,7 +43,10 @@ def plan(path):
         out = (path.parent / frame["out"]).resolve()
         require(out not in seen, f"two frames write {frame['out']}")
         seen.add(out)
-        jobs.append(dict(scene=path.parent / frame["scene"], out=out, photo=look))
+        smoke = frame.get("smoke")
+        require(smoke is None or isinstance(smoke, str) and smoke, "smoke is the file of a grid")
+        jobs.append(dict(scene=path.parent / frame["scene"], out=out, photo=look,
+                         smoke=path.parent / smoke if smoke else None))
     return jobs
 
 
@@ -97,6 +100,8 @@ class Batch:
         require(not unsupported, unsupported)
         session = self.session(scene.parent)
         session.update(document(scene))
+        smoke = os.fsencode(Path(job["smoke"]).resolve()) if job.get("smoke") else b""
+        session.request(f"smoke {len(smoke)}", smoke)
         extra = session.photo(look)
         view = [*session.model.camera, 0, 0, 0, 1, 0, 0]  # no vapor
         loaded = now()
@@ -140,7 +145,7 @@ def run(args, binary, output, errors):
     require(not args.crop_916 or width == height, "--crop-916 needs a square")
     spp = count(args.spp, 1, 256)
     workers = count(args.workers if args.workers is not None else min(6, os.cpu_count() or 1), 1, 64)
-    require(not os.environ.get("PRISMA_SMOKE"), "the GPU does not draw PRISMA_SMOKE yet")
+    require(not os.environ.get("PRISMA_SMOKE"), "name the smoke of each frame in the list, not in PRISMA_SMOKE")
     jobs = plan(args.list)
     todo = [job for job in jobs if not job["out"].exists()]
     failed = 0

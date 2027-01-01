@@ -868,7 +868,7 @@ def main():
     jobs.add_parser("devices", help="check the optional WebGPU adapter without rendering")
     author.commands(jobs)
     p = jobs.add_parser("batch", allow_abbrev=False, help="many Photoreal pictures on one GPU process")
-    p.add_argument("list", metavar="LIST.json", help='{"photo": settings or file, "frames": [{"scene", "out"}, ...]}')
+    p.add_argument("list", metavar="LIST.json", help='{"photo": settings or file, "frames": [{"scene", "out", "smoke"?}, ...]}')
     for key in ("width", "spp"):
         p.add_argument("--" + key, type=int, required=True)
     p.add_argument("--height", type=int, help="pixel rows (default: width)")

@@ -5,7 +5,9 @@ With --allow-software it also draws on an emulated adapter and compares with sin
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -90,8 +92,8 @@ def test_streams():
         assert len(made) == 3
 
 
-def prisma(*args):
-    run = subprocess.run([ROOT / 'prisma', *args], capture_output=True, text=True)
+def prisma(*args, **env):
+    run = subprocess.run([ROOT / 'prisma', *args], capture_output=True, text=True, env=dict(os.environ, **env))
     return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
 
 
@@ -144,6 +146,49 @@ def test_pictures(folder):
     assert (lines[-1]['rendered'], lines[-1]['kept'], lines[-1]['failed']) == (0, 3, 1), lines
 
 
+def grid(path, n, lo, cell, value, forward=None):
+    """A smoke file: `value(x, y, z)` gives r g b and the density per metre of a cell. Metres."""
+    lit = forward is not None
+    cells = [value(x, y, z) for z in range(n[2]) for y in range(n[1]) for x in range(n[0])]
+    path.write_bytes((b'SMK2' if lit else b'SMK1') + struct.pack('<3i4f', *n, *lo, cell) + (struct.pack('<f', forward) if lit else b'')
+                     + b''.join(struct.pack('<4f', *c) for c in cells))
+
+
+def test_smoke(folder):
+    """Ready-lit smoke is the CPU's. Smoke that the renderer lights, in an even block, is its haze."""
+    n, lo, cell = (41, 45, 39), (-.1225, -.071, -.0973), .005  # the block that haze fills around this scene
+    grid(folder / 'ready.smk', n, lo, cell, lambda x, y, z: (.9, .3, .1, 4*(x % 9) + y*.3))
+    grid(folder / 'lit.smk', n, lo, cell, lambda x, y, z: (.9, .8, .7, 6), .4)
+    look = dict(bounces=6, denoise=False, blue_noise=True)
+    (folder / 'plain.json').write_text(json.dumps(look))
+    (folder / 'haze.json').write_text(json.dumps(dict(look, haze=dict(density=6, forward=.4, color=[.9, .8, .7]))))
+    (folder / 'smoke.json').write_text(json.dumps(dict(photo=look, frames=[
+        dict(scene='s0.json', out=f'smoke/{k}.png', **({'smoke': f'{k}.smk'} if k != 'none' else {})) for k in ('ready', 'lit', 'none')])))
+    size = ['--width', '32', '--height', '32', '--spp', '64']
+
+    def single(name, photo, **env):
+        run = prisma('render', str(folder / 's0.json'), '--photo', str(folder / photo), *size, '--out', str(folder / name), **env)
+        assert run[0] == 0, run
+
+    def picture(name):
+        return [x for row in pixels((folder / name).read_bytes(), 32) for x in row]
+
+    def apart(a, b):
+        return (sum((x - y)**2 for x, y in zip(picture(a), picture(b)))/(32*32*3))**.5
+
+    with ThreadPoolExecutor(3) as pool:
+        runs = [pool.submit(single, 'cpu.png', 'plain.json', PRISMA_SMOKE=str(folder / 'ready.smk')),
+                pool.submit(single, 'haze.png', 'haze.json')]
+        code, lines, errors = prisma('batch', str(folder / 'smoke.json'), *size, '--workers', '2', '--allow-software')
+        [r.result() for r in runs]
+    assert code == 0, (lines, errors)
+    ready, lit, haze = apart('cpu.png', 'smoke/ready.png'), apart('haze.png', 'smoke/lit.png'), apart('haze.png', 'smoke/none.png')
+    mean = [sum(picture(k))/(32*32*3) for k in ('haze.png', 'smoke/lit.png', 'smoke/none.png')]
+    print('smoke: ready-lit RMS', round(ready, 3), 'lit RMS', round(lit, 2), 'without', round(haze, 2), 'means', [round(x, 2) for x in mean])
+    assert ready < .5 and apart('smoke/ready.png', 'smoke/none.png') > 10
+    assert lit < haze/4 and abs(mean[0] - mean[1]) < 1, (lit, haze, mean)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--allow-software', action='store_true')
@@ -155,4 +200,5 @@ if __name__ == '__main__':
         test_streams()
         if args.allow_software:
             test_pictures(folder)
+            test_smoke(folder)
     print('PASS: batch list, streams' + (', pictures equal to single renders, continuing' if args.allow_software else ''))

@@ -89,9 +89,11 @@ static void pixels(const Scene &scene, Reader &r, bool linear, bool photographic
   float fov = r.number(), light = r.number();
   auto vapor = vaporSettings(r);
   std::unique_ptr<PhotoSet> set;
-  if (photographic)
+  if (photographic) {
     set = std::make_unique<PhotoSet>(scene, r);
-  else
+    if (set->smoke.lit)
+      throw std::invalid_argument("smoke that the renderer lights (SMK2) needs the GPU");
+  } else
     r.end();
   Lens lens =
       set ? set->camera(eye * .01f, target * .01f, fov) : Lens(eye * .01f, target * .01f, fov);
@@ -334,6 +336,17 @@ int main() {
             std::cout << ' ' << name;
           std::cout << ' ' << reuse->note << '\n';
         }
+      } else if (command == "smoke") {
+        // The grid of the frames to come, in place of $PRISMA_SMOKE: a path of that many bytes, none for no smoke.
+        std::string path(size_t(r.count(4096)), 0);
+        if (!std::cin.read(path.data(), std::streamsize(path.size())))
+          throw std::runtime_error("short smoke path");
+        r.end();
+        if (path.empty())
+          unsetenv("PRISMA_SMOKE");
+        else
+          setenv("PRISMA_SMOKE", path.c_str(), 1);
+        std::cout << "ok smoke\n";
       } else if (command == "scratch") {
         r.end();
         std::cout << "ok " << scratch.liveBytes() << " " << scratch.peakBytes() << '\n';
